@@ -38,13 +38,21 @@ High-risk examples. Use them to calibrate, not as a checklist:
 
 ## Confidence (per PR): how confidently this head can be accepted
 
+High means: merged unread, an incident would surprise you. It asks for evidence the change is safe, not proof the PR is perfect, or it is never reached and the class never says *safe*.
+
 | Confidence | When |
 |---|---|
-| high | No issues, nothing unresolved, and positive evidence of all of these: the suite passes at the head, the changed behavior is tested or self-evidently inert (docs, comments, test-only), every touched caller traced, a two-way door |
-| medium | Not high, and no issue above low risk: a low-risk issue, or gaps in the evidence (suite not run at the head, an untested changed path, an unresolved candidate, an incomplete part, changes beyond the PR's stated purpose) |
+| high | Positive evidence of all of these: the suite passes at the head; the changed behavior is exercised by a test or self-evidently inert (docs, comments, test-only); every touched caller traced; a two-way door, or a one-way door with a guard (flag, dry run, migration with rollback); no issue above low risk and no unresolved candidate that could be medium or high |
+| medium | Not high, and no issue above low risk: an untested changed path, untraced callers, an unguarded one-way door, an unresolved medium-risk candidate, an incomplete part |
 | low | A medium- or high-risk issue, an unresolved high-risk candidate, or too little evidence to judge (a diff too tangled to trace, a reviewer failed) |
 
-"The suite passes at the head" means CI green. With no CI configured, the reviewer's own run of the suite and typecheck at the pinned head counts instead: it is the same evidence from a different runner. It never overrides red or pending CI.
+Low-risk issues don't lower confidence; they are listed as follow-ups. A risk the issue already carries isn't counted twice.
+
+Not gaps, so they don't lower confidence:
+- **Suite run by the reviewer.** "Passes at the head" means CI green; when no test CI ran on this head (none configured, or it doesn't trigger for this base), the reviewer's own full suite and typecheck at the pinned head is the same evidence from another runner. It never overrides red or pending CI.
+- **Failures that also fail at base.** Run them at base to show it; they aren't this PR's.
+- **Trade-offs the spec states.** Policy is the author's call, not an unresolved candidate.
+- **The author's own evals or checks** not re-run, and weak but present tests.
 
 ## Class (for the status)
 
@@ -53,5 +61,9 @@ The class keeps the bar asymmetric: a wrong *safe* ships an incident, while a wr
 | Class | When |
 |---|---|
 | reject to merge | any high-risk issue |
-| safe to merge | confidence high |
+| safe to merge | confidence high (low-risk issues ride along as follow-ups) |
 | nice to review | everything else |
+
+## Calibration
+
+Every few weeks, check PRs rated high for reverts and hotfixes. Any found → tighten the high row; none, and most PRs still medium → loosen it.

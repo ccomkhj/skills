@@ -12,7 +12,7 @@ Issues, risk, confidence and class follow [verdict.md](verdict.md). Read it firs
    - Read the full diff, the PR body and the repo standards (AGENTS.md, CONTRIBUTING).
    - Check CI. Pending is not green: wait for it. Ignore the `pr-classify` status: it is a previous verdict, not CI.
    - Trace past the hunks wherever the change touches callers, schemas, config or migrations.
-   - No CI configured → run the suite and typecheck at the pinned head yourself. Use a throwaway copy unless the checkout is already disposable.
+   - No test CI ran on this head (none configured, or it skips this base) → run the full suite and typecheck at the pinned head yourself. Re-run any failure at base. Use a throwaway copy unless the checkout is already disposable.
 2. **Verify your own findings.** Each one is a candidate until you've tried to disprove it.
 3. **Classify** per verdict.md, and return the report below as your final message.
 

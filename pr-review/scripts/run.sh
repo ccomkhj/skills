@@ -80,7 +80,8 @@ jq -n --arg url "$pr_url" --arg repo "$slug" --argjson number "$number" --arg ba
 sid=$(uuidgen | tr 'A-Z' 'a-z')
 echo "$sid" > "$dir/session"
 log "reviewing $head in $dir (session $sid; open with: claude --resume $sid)"
-if (cd "$src" && claude -p \
+# Headless -p stops background subagents 10 min after the last turn; the classifier runs the suite and outlives that on big PRs.
+if (cd "$src" && CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 claude -p \
       --session-id "$sid" \
       --permission-mode auto \
       --add-dir "$dir" \

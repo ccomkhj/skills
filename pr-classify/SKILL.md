@@ -1,6 +1,6 @@
 ---
 name: pr-classify
-version: 1.2.0
+version: 1.3.0
 description: After /pr, a fresh-context agent rates the PR safe to merge, nice to review, or reject to merge, raising only issues proven with evidence (each with a risk) plus a confidence to accept, then records the verdict on GitHub and acts on it.
 argument-hint: "[PR number or URL]"
 disable-model-invocation: true
