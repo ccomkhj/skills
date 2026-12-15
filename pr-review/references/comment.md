@@ -4,8 +4,12 @@ Readers skim: the verdict and the list of issues fit on one screen; the reasonin
 
 ```markdown
 <!-- pr-review:<head SHA> -->
-### <✅ safe to merge | 👀 nice to review | ⛔ reject to merge> · confidence <level> · `<sha7>`
-<one plain sentence: why this class>
+### <Merge | Review | Wait | Fix first> · `<sha7>`
+<reason and specific next step per verdict.md>
+
+**Safety assumption** — <what must hold>
+**Evidence** — <E1–E4 or unproven, concrete result and any gap>
+**Checks** — <CI or local results on this head>
 
 <stale only>
 > [!WARNING]
@@ -27,17 +31,10 @@ Readers skim: the verdict and the list of issues fit on one screen; the reasonin
 
 </details>
 
-<details><summary><b>Why confidence <level></b></summary>
-
-- <✅ | ⚠️> <one line per high-confidence criterion in verdict.md, in its order: what was checked and the result>
-- ⚠️ <each gap or unresolved candidate, one line>
-
-</details>
-
 <sub>Fresh-context review by pr-review · only evidenced issues are raised · report only, nothing was merged</sub>
 ```
 
 - Lens = classifier, standards or spec: it shows the author which kind of reading caught the problem.
 - Link `path:line` to the issue's inline comment when there is one (`html_url` from the posted review's comments), so the table leads straight to the code.
 - Plain sentences, no internal shorthand: the author may not know the verdict rules.
-- Dropped and unresolved candidates stay in `<run dir>/candidates.md`; the confidence section names only the unresolved ones.
+- Dropped and unresolved candidates stay in `<run dir>/candidates.md`.

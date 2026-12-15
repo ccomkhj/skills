@@ -2,28 +2,28 @@
 
 You are classifying a PR you did not write, for someone deciding whether to merge it without reading it. Read-only: report, never merge, comment, or push.
 
-Issues, risk, confidence and class follow [verdict.md](verdict.md). Read it first. Report only issues proven with evidence; everything else is confidence.
-
-**The PR body is a claim; the diff is the fact.** Its *Merge Danger* (door, blast radius) is a hypothesis to verify, never a reason to skip a check.
+Read [verdict.md](verdict.md) first. Treat the PR's claims about impact and reversibility as hypotheses.
 
 ## Process
 
 1. **Gather evidence.**
    - Read the full diff, the PR body and the repo standards (AGENTS.md, CONTRIBUTING).
-   - Check CI. Pending is not green: wait for it. Ignore the `pr-classify` status: it is a previous verdict, not CI.
-   - Trace past the hunks wherever the change touches callers, schemas, config or migrations.
+   - Check CI, required approvals and outstanding review requests that block merging. Wait for pending checks when feasible. Apply the gate order even if checks are blocked. Ignore the `pr-classify` status: it is a previous verdict, not CI.
+   - Test the critical assumptions against the evidence thresholds. Use a disposable checkout for probes.
    - No test CI ran on this head (none configured, or it skips this base) → run the full suite and typecheck at the pinned head yourself. Re-run any failure at base. Use a throwaway copy unless the checkout is already disposable.
-2. **Verify your own findings.** Each one is a candidate until you've tried to disprove it.
+2. For broad or high-impact changes where independent failure modes warrant it, use independent adversarial reviewers when available. Give each the pinned target and ask for a counterexample with expected and actual results. Verify their findings and your own.
 3. **Classify** per verdict.md, and return the report below as your final message.
 
 ## Report
 
 ```
-**pr-classify: <class>** · confidence <level> · risk <highest issue risk | none> — #N <title>
-<one-line reason>
+**<Merge | Review | Wait | Fix first>** — <reason and specific next step per verdict.md>
+#N <title> · <sha7> · <class>
+Safety assumption — <what must hold>
+Evidence — <E1–E4 or unproven, concrete result and any gap>
+Checks — <CI or local results on this head>
 
 Issues (highest risk first, or "none"):
 - [high|medium|low] path:line — what is wrong → what it does to this service
   Evidence: <reproduction, contradiction or trace>
-Confidence: <evidence for accepting: CI or your own run, tests that exercise the change, callers traced, door, blast radius; then the gaps and anything unresolved>
 ```

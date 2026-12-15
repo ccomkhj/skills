@@ -9,7 +9,7 @@ gh api repos/{owner}/{repo}/statuses/<sha> -f context=pr-classify -f state=<stat
 | Class (`description`, verbatim) | `state` |
 |---|---|
 | safe to merge | `success` |
-| nice to review | `pending`: a human still has to look |
+| nice to review | `pending`: awaiting checks or human review |
 | reject to merge | `failure` |
 
 Record it on the SHA that was judged, never on whatever the head is now. A status notifies no one, and a later push leaves it on the old commit, so it never vouches for code the reviewer didn't see. Skip if the commit isn't on GitHub yet.

@@ -1,69 +1,41 @@
-# Verdict: issues, risk, confidence, class
+# Merge decision for pr-classify and pr-review
 
-The one place these rules live, for `/pr-classify` and `/pr-review`. A reviewer that cries wolf gets skimmed, and then its one real catch is skimmed too. So every finding, yours or another reviewer's, is only a **candidate**, and the PR sees just the ones proven wrong.
+## What must be true for this change to be safe?
 
-## Issue: a candidate that survives verification
+Identify the assumption whose failure would cause the most harm. Include additional independent assumptions when one cannot cover the change. Trace consequential dependencies beyond named callers, including persisted data, wire formats, flags and downstream consumers. Check what rollback actually restores.
 
-Try to **disprove** each candidate against the pinned head. Keep it only with evidence that the code at head is wrong:
+## How did you verify it?
 
-- **Reproduced**: the command, test, query or input you ran, and its actual output.
-- **Contradicted**: the contract (spec line, doc, type, documented repo rule) quoted next to the head line that breaks it. The head line must break the rule's words. A principle that needs interpreting first ("keep it DRY", "crash early") is a preference.
-- **Traced**: the caller, importer or consumer at head that the change breaks, by `path:line`.
+For each assumption, report the strongest evidence obtained at the pinned head. Mark it **unproven** if the evidence falls short. A green suite alone says little about an untested assumption.
 
-Not issues, so drop them: smells and "possible X", naming and style preferences, "could be simpler", suggestions with no wrong behavior, anything pre-existing or outside what the diff changes, anything tooling enforces. Missing tests and absent CI aren't defects in the code. They lower confidence instead.
+| Level | Evidence | Minimum for |
+|---|---|---|
+| E1 | Cite source lines establishing the fact | Inert changes such as prose |
+| E2 | Trace the failure path and show why it cannot occur | Local, reversible refactors |
+| E3 | Run real code with a discriminating input and compare expected and actual results | Business logic, data transformations and other behavior changes |
+| E4 | Observe the behavior in a running application in a safe environment | Safety that depends on runtime integration |
 
-Neither proven nor disproved → **unresolved**. It isn't raised. It lowers confidence and is named there.
+For destructive migrations, financial effects or tenant boundaries, require at least E3 and verify safeguards. Use E4 when integration determines the outcome. Never trigger real irreversible effects to obtain evidence.
 
-The same defect found by several lenses is one issue that names every lens: agreement between lenses is corroboration, not a second issue.
+## What breaks?
 
-## Risk (per issue): what it does to this service if merged
+Try to disprove each finding. Keep only defects introduced by the change, backed by a reproduction, an explicit contract contradicted by the code, or a concrete trace to a broken consumer. Cite the command and result or relevant lines. Rerun proposed reproductions when safe. Group findings by root cause and credit each contributing review lens.
 
-Judge it by this service's real blast radius (its users, data and tenants), not by the worst case for code like this in general. Torn between two levels → the higher one.
+Judge impact on actual users, data and tenants. **High** breaks production, corrupts data or exposes it. **Medium** causes reachable, contained and recoverable wrong behavior. **Low** is a factual error with no current user impact and can follow up after merge. Omit preferences and speculation. Missing evidence is a verification gap.
 
-| Risk | Merging it would… |
-|---|---|
-| high | break, corrupt or expose production |
-| medium | give wrong behavior that a user or caller can hit, contained and recoverable |
-| low | be wrong with no user-visible effect today: a false doc, an unreachable edge |
+## What still needs a person?
 
-High-risk examples. Use them to calibrate, not as a checklist:
+First consult contracts and tests, trace dependencies and try a focused reproduction. Apply the first matching gate. Keep the GitHub class verbatim.
 
-- Data: destructive migration with no backfill or rollback, wrong `WHERE`/`DELETE`, writes to the wrong table or tenant.
-- Unguarded one-way door: irreversible schema change; external side effects (emails, payments, deletes) without a flag or dry run.
-- Security: committed secret, auth/authz bypass, injection, PII in logs, widened permissions.
-- Runtime: crash on a hot path, broken import, changed contract consumers rely on (API, event schema, CLI flags) with no migration.
-- Config: prod pointing at dev resources, required env var with no default, risky flag defaulting on.
-- Resources: unbounded loop/query/memory, missing timeout on an external call.
-- CI: failing checks, or tests edited to pass instead of the code fixed.
+| Action | Gate | Class |
+|---|---|---|
+| Fix first | Proven high-risk defect, unguarded irreversible effect or required check broken by this PR | reject to merge |
+| Wait | Required checks blocked or pending, or necessary technical verification incomplete | nice to review |
+| Review | Mandatory approval, medium impact needing acceptance, or a material decision only a person can resolve | nice to review |
+| Merge | Checks clear, assumptions meet their minimum, effects reversible or guarded, and no material risk remains unresolved | safe to merge |
 
-## Confidence (per PR): how confidently this head can be accepted
+**Wait** names the missing proof and how to obtain it. **Fix first** names the correction and how to verify it. Reassess after either clears. A failure reproduced at base is unrelated unless this change worsens it. Never bypass required checks.
 
-High means: merged unread, an incident would surprise you. It asks for evidence the change is safe, not proof the PR is perfect, or it is never reached and the class never says *safe*.
+**Review** names the smallest relevant location, consequence, decision and owner if known. State any required approval policy. If the missing fact is intended behavior or acceptable exposure, ask for that decision directly. **Merge** explicitly says no human review is needed.
 
-| Confidence | When |
-|---|---|
-| high | Positive evidence of all of these: the suite passes at the head; the changed behavior is exercised by a test or self-evidently inert (docs, comments, test-only); every touched caller traced; a two-way door, or a one-way door with a guard (flag, dry run, migration with rollback); no issue above low risk and no unresolved candidate that could be medium or high |
-| medium | Not high, and no issue above low risk: an untested changed path, untraced callers, an unguarded one-way door, an unresolved medium-risk candidate, an incomplete part |
-| low | A medium- or high-risk issue, an unresolved high-risk candidate, or too little evidence to judge (a diff too tangled to trace, a reviewer failed) |
-
-Low-risk issues don't lower confidence; they are listed as follow-ups. A risk the issue already carries isn't counted twice.
-
-Not gaps, so they don't lower confidence:
-- **Suite run by the reviewer.** "Passes at the head" means CI green; when no test CI ran on this head (none configured, or it doesn't trigger for this base), the reviewer's own full suite and typecheck at the pinned head is the same evidence from another runner. It never overrides red or pending CI.
-- **Failures that also fail at base.** Run them at base to show it; they aren't this PR's.
-- **Trade-offs the spec states.** Policy is the author's call, not an unresolved candidate.
-- **The author's own evals or checks** not re-run, and weak but present tests.
-
-## Class (for the status)
-
-The class keeps the bar asymmetric: a wrong *safe* ships an incident, while a wrong *nice to review* costs a human ten minutes.
-
-| Class | When |
-|---|---|
-| reject to merge | any high-risk issue |
-| safe to merge | confidence high (low-risk issues ride along as follow-ups) |
-| nice to review | everything else |
-
-## Calibration
-
-Every few weeks, check PRs rated high for reverts and hotfixes. Any found → tighten the high row; none, and most PRs still medium → loosen it.
+> **Review** — `billing/refunds.py:84` rounds each item. Can the billing owner confirm whether rounding should happen per invoice? The totals can differ by a cent.
