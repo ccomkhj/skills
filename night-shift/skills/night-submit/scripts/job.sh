@@ -44,8 +44,9 @@ with_timeout() {
   perl -e '
     my $t = shift; my $pid = fork // die "fork: $!";
     if (!$pid) { setpgrp; exec @ARGV or die "exec $ARGV[0]: $!\n" }
-    $SIG{ALRM} = sub { kill "TERM", -$pid; $SIG{ALRM} = sub { kill "KILL", -$pid }; alarm 10 };
-    alarm $t; waitpid $pid, 0; exit($? & 127 ? 124 : $? >> 8)' "$@"
+    my $late = 0;   # a command that traps TERM and exits 0 still timed out
+    $SIG{ALRM} = sub { $late = 1; kill "TERM", -$pid; $SIG{ALRM} = sub { kill "KILL", -$pid }; alarm 10 };
+    alarm $t; waitpid $pid, 0; exit($late || $? & 127 ? 124 : $? >> 8)' "$@"
 }
 
 # HTTPS with gh as the only credential helper, so GH_TOKEN, when set, decides what a push can reach.
@@ -132,7 +133,8 @@ accepted() { # 0 accepted, 1 not yet (build), 2 cannot tell now (retry). Sets pr
   pr_url=$(jq -r '.[0].url // empty' <<<"$prs"); pr_head=$(jq -r '.[0].headRefOid // empty' <<<"$prs")
   [[ -n $pr_url ]] || { reject "no open PR for $branch"; return 1; }
   [[ $(jq -r '.[0].isDraft // false' <<<"$prs") == false ]] || { reject "the PR is a draft; it must be ready for review"; return 1; }
-  jq -e --arg i "$issue" '.[0].body // "" | contains($i)' <<<"$prs" >/dev/null \
+  # Whole URLs, not a substring: issues/1 must not match a body that links issues/10.
+  jq -e --arg i "$issue" '[.[0].body // "" | scan("https://github\\.com/[^/\\s]+/[^/\\s]+/issues/[0-9]+")] | index($i) != null' <<<"$prs" >/dev/null \
     || { reject "the PR body does not link the spec issue $issue"; return 1; }
   [[ $(cat "$J/accepted" 2>/dev/null) == "$pr_head" ]] && return 0
   rm -rf "$J/accept"
@@ -220,6 +222,8 @@ drive() {
     if [[ -n $stage ]]; then
       before=$(progress); t0=$SECONDS
       $stage
+      # A review moves neither the clone nor the decision log: its progress is the verdict, so read it before judging.
+      if [[ $stage == review ]] && verdict; then decide; fi
       if (( SECONDS - t0 < MIN_RUN )); then
         log "$stage: exited after $((SECONDS - t0))s, so it could not run; backing off"
       else

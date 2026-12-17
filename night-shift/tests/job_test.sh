@@ -52,7 +52,7 @@ case $STUB_CLAUDE in
     b=$(git branch --show-current)
     f=$STUB/prs/${b//\//_}.json   # a resumed session finds its PR already open
     [[ -f $f ]] || jq -n --arg url "https://github.com/o/r/pull/$(( $(ls "$STUB/prs" | wc -l) + 1 ))" --arg b "$b" --argjson draft "${STUB_DRAFT:-false}" \
-      '{url: $url, branch: $b, body: "Closes https://github.com/o/r/issues/1", isDraft: $draft}' > "$f" ;;
+      --arg body "Closes ${STUB_ISSUE:-https://github.com/o/r/issues/1}" '{url: $url, branch: $b, body: $body, isDraft: $draft}' > "$f" ;;
   block) echo "needs production credentials" > ../blocked ;;
 esac
 EOF
@@ -60,6 +60,7 @@ EOF
 cat > "$STUB/bin/review-run" <<'EOF'
 #!/usr/bin/env bash
 url=${!#}; echo "review $url" >> "$STUB/calls"
+if (( $(grep -c "review $url" "$STUB/calls") <= ${STUB_REVIEW_FAILS:-0} )); then exit 1; fi
 b=$(jq -r --arg u "$url" 'select(.url == $u) | .branch' "$STUB"/prs/*.json)
 head=$(git -C "$STUB/origin.git" rev-parse "refs/heads/$b")
 d=$PR_REVIEW_HOME/github.com_o_r_${url##*/}_${head:0:12}; mkdir -p "$d"
@@ -112,6 +113,26 @@ STUB_CLAUDE=pass STUB_DRAFT=true NIGHT_SHIFT_MIN_RUN=0 run
 expect "state is needs-human" [ "$(state)" = needs-human ]
 expect "no review ran" [ "$(calls review)" = 0 ]
 expect "result.md says the PR is a draft" grep -q "draft" "$J/result.md"
+
+echo "== a PR linking another issue is not delivered"
+new_job
+STUB_CLAUDE=pass STUB_ISSUE=https://github.com/o/r/issues/10 NIGHT_SHIFT_MIN_RUN=0 run
+expect "state is needs-human" [ "$(state)" = needs-human ]
+expect "no review ran" [ "$(calls review)" = 0 ]
+
+echo "== a review that fails once, then succeeds"
+new_job
+STUB_CLAUDE=pass STUB_REVIEW_FAILS=1 NIGHT_SHIFT_MIN_RUN=0 run
+expect "state is ready" [ "$(state)" = ready ]
+expect "two reviews ran" [ "$(calls review)" = 2 ]
+
+echo "== a check that outlives its timeout is not a pass"
+new_job
+printf '#!/bin/sh\ntrap "exit 0" TERM\nsleep 30 &\nwait\n' > "$STUB/slow.sh"; chmod +x "$STUB/slow.sh"
+chmod u+w "$J/check.sh"; cp "$STUB/slow.sh" "$J/check.sh"
+STUB_CLAUDE=pass NIGHT_SHIFT_CHECK_TIMEOUT=1 NIGHT_SHIFT_MIN_RUN=0 run
+expect "state is needs-human" [ "$(state)" = needs-human ]
+expect "no review ran" [ "$(calls review)" = 0 ]
 
 echo "== verdict for another head is not trusted"
 new_job
