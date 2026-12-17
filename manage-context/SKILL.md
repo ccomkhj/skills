@@ -1,18 +1,19 @@
 ---
 name: manage-context
-version: 1.3.0
+version: 1.4.0
 disable-model-invocation: true
-description: Show the role every skill plays in a project (Auto, name-only, /slash only, off; installed globally, per project or by a plugin; switched differently in other projects) and switch skills, plugins, MCP servers and built-in tools on or off. Measures what fills a session's starting context, mines 90 days of usage for recommendations, and applies changes with a dry run and undo.
+description: Show the role every skill plays in a project (Auto, name-only, /slash only, off; installed globally, per project or by a plugin; switched differently in other projects), switch skills, plugins, MCP servers and built-in tools on or off, and find and remove redundant skill installs (dead links, scratch work, copies). Measures what fills a session's starting context, mines 90 days of usage for recommendations, and applies changes with a dry run and undo.
 ---
 
 # Manage context
 
-Users come with one of three asks. Pick the entry point by the ask:
+Users come with one of four asks. Pick the entry point by the ask:
 
 | Ask | Run |
 |---|---|
 | "what does each skill do here?", "which are on?" | `scripts/skills.py list` (terminal), or the full report (§1) when tokens and usage matter |
 | "turn X off", "make Y slash-only", "enable plugin Z" | `scripts/skills.py set` (Quick switch) |
+| "what is redundant?", "remove X" | `scripts/skills.py installs`, then `remove` (Installs) |
 | "slim my context", "what uses my tokens?" | the full report, §1–3 |
 
 ## Roles
@@ -47,10 +48,29 @@ python3 <skill-dir>/scripts/skills.py set --plugin NAME... on|off [--scope globa
 - Without `--scope` it writes where the current value comes from: this project if a
   project setting decides the skill here, else global. A global value would lose to
   the project setting, so the switch would do nothing. Pass the scope if the user named one.
-- Show the dry run verbatim (role before → after, file edits, `!` warnings, `✗`
+- Show the dry run verbatim (one plain sentence per change, its edits, `!` warnings, `✗`
   rejections), get an explicit yes, re-run with `--apply`, and report the undo command.
 - Claude Code's own `/skills` menu also switches skills, but only in this project's
   `settings.local.json`. This script adds global scope, plugins, bulk changes and undo.
+
+## Installs
+
+Switching a skill off only hides it; the install stays, and so do dead links and copies.
+
+```bash
+python3 <skill-dir>/scripts/skills.py installs [--all] [--json]
+python3 <skill-dir>/scripts/skills.py remove NAME... [--force]
+```
+
+- A skill linked into both `~/.claude/skills` and `~/.agents/skills` is not redundant:
+  each tool reads only its own folder. `installs` flags dead links, scratch work and copies.
+- A copy can still be the only version Codex sees. Say which tools lose it before removing.
+- `remove` follows the same dry run → yes → `--apply` → undo path as `set`. It takes the
+  skill out of every folder but never touches a link's source; real folders go to a trash.
+- A repo's `sync.sh` would link the skill again, so `remove` also adds it to that repo's
+  `.sync-skip`. That file is tracked: tell the user to commit it.
+- An app or the skills CLI may restore what it manages. Suggest removing it there; use
+  `--force` only if the user insists.
 
 ## 1. Scan (full report)
 
@@ -72,9 +92,10 @@ Open the HTML and reply with: the first-turn total, the 5 largest items, the
 meant, why it does nothing, the fix), and the bear/bull lines
 with their top items. The page has one module per left tab, each with a one-line
 goal: **Baseline** (opens first: the treemap is the core answer to "where do my
-tokens go"), **Skills** (one switch per skill and plugin), **Recommendations**,
+tokens go"), **Skills** (one switch per skill and plugin), **Installs** (redundant ones first, each with
+a Remove button), **Recommendations**,
 **Ignored settings** (one card per cause, with fix buttons), **Plan**. Every switch feeds the Plan tab: **Copy plan** and paste it
-here. Link a tab with `#skills`, `#recs`, `#plan` on the HTML path.
+here. Link a tab with `#skills`, `#installs`, `#recs`, `#plan` on the HTML path.
 
 Quote a recommendation's reason when asked why ("listed in 407 sessions, model never
 called it · you typed /name 12× (still works)"); rules are in `references/recommendations.md`.
@@ -97,7 +118,7 @@ effect in the **next** session.
 
 ## Rules
 
-- Change config only through these scripts. They re-read files right before an
+- Change config and installs only through these scripts. They re-read files right before an
   atomic write, back up first, and write an undo file.
 - Never print values from `~/.claude.json`; the scripts read only its keys and mask MCP configs.
 - Token numbers are calibrated estimates: say "~".

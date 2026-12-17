@@ -732,11 +732,11 @@ def build(project: Path, transcript: Path, history: dict | None = None) -> dict:
                 for e in inv["skills"] if e["scope"] == "elsewhere"
             ],
             "stale": inv["stale"],
-            "broken_links": inv["broken_links"],
             "projects_scanned": inv["projects_scanned"],
             "disable_bundled": inv["disable_bundled"],
             "changed_after_start": changed_after,
         },
+        "installs": inv["installs"],
         "settings_files": {
             k: str(v).replace(str(HOME), "~") for k, v in cfg.layers.items()
         },

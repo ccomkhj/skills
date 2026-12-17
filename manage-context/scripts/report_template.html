@@ -163,6 +163,7 @@ pre.plan { background: var(--bg); border: 1px solid var(--line); border-radius: 
 .r-name-only { background: color-mix(in srgb, var(--c4) 30%, transparent); }
 .r-user-invocable-only { background: color-mix(in srgb, var(--c0) 28%, transparent); }
 .r-off { background: color-mix(in srgb, var(--c7) 28%, transparent); }
+.r-warn { background: var(--warn-bg); color: var(--warn-ink); }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .seg button { font: inherit; font-size: 12px; border: 0; border-right: 1px solid var(--line); background: var(--bg); color: var(--ink); padding: 4px 8px; cursor: pointer; white-space: nowrap; }
 .seg button:last-child { border-right: 0; }
@@ -264,6 +265,21 @@ tr.grp td { background: var(--bg); font-weight: 600; font-size: 12px; cursor: po
     <p class="help" id="skhelp"></p>
   </section>
 
+  <section class="view" id="v-installs" role="tabpanel" hidden>
+    <header class="vhead"><div><h2></h2><p class="goal"></p></div></header>
+    <div class="recsum" id="inssum"></div>
+    <div class="panel">
+      <div class="toolbar"><input type="search" id="iq" placeholder="Filter installs" aria-label="Filter installs"></div>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Skill</th><th>Status</th><th>Seen by</th><th>Source</th><th>Remove</th></tr></thead>
+          <tbody id="insrows"></tbody>
+        </table>
+      </div>
+    </div>
+    <p class="help">Remove takes the skill out of every folder listed. A link is unlinked and its source is not touched; a real folder moves to ~/.claude/manage-context/trash. Undo puts both back. One source linked into both folders is how it reaches both tools, so it is not a duplicate. From chat: skills.py remove NAME….</p>
+  </section>
+
   <section class="view" id="v-recs" role="tabpanel" hidden>
     <header class="vhead">
       <div><h2></h2><p class="goal"></p></div>
@@ -305,7 +321,7 @@ tr.grp td { background: var(--bg); font-weight: 600; font-size: 12px; cursor: po
       <h3>How to apply</h3>
       <ol class="steps">
         <li>Copy plan, paste it into Claude Code (or save the download and give its path).</li>
-        <li>Claude runs a dry run: role before → after, every file edit, any rejection. Nothing changes yet.</li>
+        <li>Claude runs a dry run: one sentence per change, every file edit, any rejection. Nothing changes yet.</li>
         <li>Say yes to apply. A backup and an undo file are written first.</li>
         <li>Start a new session: changes load from the next session on.</li>
       </ol>
@@ -350,6 +366,9 @@ const REPORT = /*__REPORT_DATA__*/null;
 
   const items = R.items;
   const byId = Object.fromEntries(items.map((i) => [i.id, i]));
+  // Installs can be staged too, but are not context items: they carry no tokens of their own.
+  const installs = R.installs.map((g) => ({ ...g, id: "install:" + g.name, kind: "install", actions: [] }));
+  for (const g of installs) byId[g.id] = g;
   const counted = items.filter((i) => !i.rollup);
   const pluginOf = {};
   for (const p of items.filter((i) => i.rollup)) for (const m of p.members) pluginOf[m] = p.id;
@@ -450,12 +469,15 @@ const REPORT = /*__REPORT_DATA__*/null;
     }
     for (const [id, s] of Object.entries(sel)) {
       const it = byId[id];
-      if (!it || !s.action || it.kind === "plugin" || id in m) continue;
+      if (!it || !s.action || ["plugin", "install"].includes(it.kind) || id in m) continue;
       m[id] = it.kind === "skill" ? it.tokens - tokFor(it, predict(it, s.action, s.scope)) : it.tokens;
     }
+    // Removing an install saves the listing of the skill it provides, if that is listed.
+    for (const g of installs) if (sel[g.id] && listedAs(g)) m[listedAs(g).id] = listedAs(g).tokens;
     return m;
   }
-  const itemSaving = (it, saved) => it.rollup ? it.members.reduce((a, m) => a + (saved[m] || 0), saved[it.id] || 0) : (saved[it.id] || 0);
+  const listedAs = (g) => { const it = byId["skill:" + g.name]; return it && it.source === "global" ? it : null; };
+  const itemSaving = (it, saved) => it.kind === "install" ? (sel[it.id] && listedAs(it) ? saved[listedAs(it).id] : 0) : it.rollup ? it.members.reduce((a, m) => a + (saved[m] || 0), saved[it.id] || 0) : (saved[it.id] || 0);
   const sumSaved = (saved) => Object.values(saved).reduce((a, b) => a + b, 0);
   const signed = (n) => (n > 0 ? "−" : "+") + fmt(Math.abs(n));
 
@@ -506,7 +528,7 @@ const REPORT = /*__REPORT_DATA__*/null;
   $("recclear").addEventListener("click", () => { sel = {}; persist(); render(); });
 
   // ---- skills panel: who can use each skill here, and one-click switches ----
-  const INV = R.inventory || { elsewhere: [], stale: [], broken_links: [] };
+  const INV = R.inventory || { elsewhere: [], stale: [] };
   const skillItems = items.filter((i) => i.kind === "skill" && i.source !== "plugin");
   const pluginItems = items.filter((i) => i.kind === "plugin");
   const WHERE = { global: "Global · ~/.claude/skills", project: "This project · .claude/skills", account: "claude.ai account", synced: "claude.ai organization", bundled: "Built-in" };
@@ -613,8 +635,6 @@ const REPORT = /*__REPORT_DATA__*/null;
         info: INV.elsewhere.filter((e) => hit(e.name)).map((e) => [e.name, e.installed_in.join(", "), e.preview]) });
       groups.push({ key: "stale", closed: true, title: "Settings for skills not on disk — a built-in command, a bundled skill, or a removed skill",
         info: INV.stale.filter((s) => hit(s.name)).map((s) => [s.name, Object.entries(s.layers).map(([k, v]) => `${SCOPE_LABEL[k] || k}: ${ROLE[v]}`).join(" · "), ""]) });
-      groups.push({ key: "broken", closed: true, title: "Broken links in ~/.claude/skills — the target folder is gone",
-        info: INV.broken_links.filter(hit).map((b) => [b, "", ""]) });
     }
     const tb = $("skrows");
     tb.replaceChildren();
@@ -634,6 +654,42 @@ const REPORT = /*__REPORT_DATA__*/null;
   document.querySelectorAll("#skscope button").forEach((b) => b.addEventListener("click", () => { skScope = b.dataset.scope; try { localStorage.setItem("mc:skscope", skScope); } catch (e) {} render(); }));
   document.querySelectorAll("#skgroup button").forEach((b) => b.addEventListener("click", () => { sk.group = b.dataset.g; try { localStorage.setItem("mc:skgroup", sk.group); } catch (e) {} render(); }));
   $("sq").addEventListener("input", (e) => { sk.q = e.target.value.toLowerCase(); renderSkills(savedMap()); });
+
+  // ---- installs: where each skill is installed, redundant ones first ----
+  const INSTALL = [
+    ["dead link", "Dead links — the target is gone"],
+    ["scratch", "Scratch — the source is in a hidden folder, an agent's scratch work"],
+    ["copy", "Copies — same text as another install"],
+  ];
+  const redundant = INSTALL.map(([s]) => s);
+  const ins = { q: "", healthyOpen: false };
+  const lines = (xs) => [...new Set(xs)].map((t) => el("div", { text: t }));
+  function installRow(g) {
+    const change = () => { delete sel["skill:" + g.name]; toggle(g.id, { action: "remove" }); };
+    const on = !!sel[g.id];
+    return el("tr", { id: "row-" + g.id, class: on ? "changed" : "" },
+      el("td", {}, el("div", { class: "name", text: g.name })),
+      el("td", {}, ...[...new Set(g.installs.map((r) => r.status))].map((s) => el("span", { class: "pill " + (redundant.includes(s) ? "r-warn" : "r-on"), text: s }))),
+      el("td", { class: "src" }, ...lines(g.installs.map((r) => `${r.tools} · ${r.root}`))),
+      el("td", { class: "src" }, ...lines(g.installs.map((r) => r.copy_of ? `same text as ${r.copy_of}` : r.source))),
+      el("td", {}, g.managed_by ? el("span", { class: "why", text: `Managed by ${g.managed_by}` })
+        : el("button", { type: "button", class: "btn sm" + (on ? " on" : ""), "aria-label": "Remove " + g.name, title: on ? "Staged in the plan. Click to undo." : "Stage its removal in the plan.", text: on ? "✓ Remove" : "Remove", onclick: change })));
+  }
+  function renderInstalls() {
+    const hit = (g) => !ins.q || `${g.name} ${g.managed_by || ""} ${g.installs.map((r) => r.source).join(" ")}`.toLowerCase().includes(ins.q);
+    const bad = installs.filter((g) => g.problem), tb = $("insrows");
+    $("inssum").replaceChildren(el("b", { text: `${bad.length} redundant` }), ` · ${installs.length - bad.length} healthy`);
+    tb.replaceChildren();
+    const head = (title, n, flip) => tb.append(el("tr", { class: "grp", onclick: flip }, el("td", { colspan: 5, text: `${title} · ${n}` })));
+    for (const [status, title] of INSTALL) {
+      const rows = bad.filter((g) => hit(g) && redundant.find((s) => g.installs.some((r) => r.status === s)) === status);
+      if (rows.length) { head(title, rows.length); tb.append(...rows.map(installRow)); }
+    }
+    const ok = installs.filter((g) => !g.problem && hit(g)), open = ins.healthyOpen || !!ins.q;
+    if (ok.length) head(`${open ? "▾" : "▸"} Healthy — nothing to do`, ok.length, () => { ins.healthyOpen = !ins.healthyOpen; renderInstalls(); });
+    if (open) tb.append(...ok.map(installRow));
+  }
+  $("iq").addEventListener("input", (e) => { ins.q = e.target.value.toLowerCase(); renderInstalls(); });
 
   // ---- ignored settings: one card per cause (what you set → why it does nothing → fix) ----
   const CAUSE = {
@@ -885,16 +941,17 @@ const REPORT = /*__REPORT_DATA__*/null;
       const it = byId[id];
       if (!it || !s.action) continue;
       const sv = itemSaving(it, saved);
-      const change = it.kind === "skill" ? [pill(it.role), " → ", pill(roleAfter(it))]
+      const change = it.kind === "install" ? [`Remove from ${it.installs.map((r) => r.root).join(" and ")}`]
+        : it.kind === "skill" ? [pill(it.role), " → ", pill(roleAfter(it))]
         : it.kind === "plugin" ? [pill(it.enabled ? "on" : "off", it.enabled ? "On" : "Off"), " → ", pill(s.action === "enable" ? "on" : "off", s.action === "enable" ? "On" : "Off")]
         : [`${it.state || "on"} → ${(it.actions.find((x) => x.value === s.action) || {}).label || s.action}`];
       ul.append(el("li", { class: isPicked(it) ? "picked" : "" },
         el("span", { class: "rn" }, el("a", { href: "#", text: it.name, onclick: (e) => { e.preventDefault(); focusItem(id); } }), el("span", { class: "later", text: it.kind })),
         el("span", { class: "rs" }, sv ? el("span", { class: sv > 0 ? "save" : "cost", text: signed(sv) }) : "", " ",
-          el("button", { class: "link", text: "remove", onclick: () => { delete sel[id]; persist(); render(); } })),
-        el("span", { class: "rr" }, ...change, ` · ${SCOPE_LABEL[s.scope] || s.scope}`, isPicked(it) ? ` · ${mode} recommendation` : "")));
+          el("button", { class: "link", text: "unstage", onclick: () => { delete sel[id]; persist(); render(); } })),
+        el("span", { class: "rr" }, ...change, s.scope ? ` · ${SCOPE_LABEL[s.scope] || s.scope}` : "", isPicked(it) ? ` · ${mode} recommendation` : "")));
     }
-    if (!ul.children.length) ul.append(el("li", {}, el("span", { class: "empty", text: "Nothing picked yet. Stage changes in Baseline (Action column), Skills (Switch) or Recommendations." })));
+    if (!ul.children.length) ul.append(el("li", {}, el("span", { class: "empty", text: "Nothing picked yet. Stage changes in Baseline (Action column), Skills (Switch), Installs (Remove) or Recommendations." })));
     $("plansum").replaceChildren(el("b", { text: `${p.actions.length} change${p.actions.length === 1 ? "" : "s"}` }),
       p.actions.length ? ` · ${total < 0 ? "adds" : "saves"} ~${fmt(Math.abs(total))} tokens per session · baseline ~${fmt(baseline)} → ~${fmt(baseline - total)}` : "");
   }
@@ -903,6 +960,7 @@ const REPORT = /*__REPORT_DATA__*/null;
     const saved = savedMap();
     cards(saved);
     renderSkills(saved);
+    renderInstalls();
     renderRecs();
     renderFlags();
     drawTreemap(saved);
@@ -919,6 +977,13 @@ const REPORT = /*__REPORT_DATA__*/null;
   function focusItem(id) {
     const it = byId[id];
     if (!it) return;
+    if (it.kind === "install") {
+      if (!it.problem) ins.healthyOpen = true;
+      $("iq").value = ins.q = "";
+      show("installs"); renderInstalls();
+      $("row-" + id).scrollIntoView({ block: "center", behavior: "smooth" });
+      return;
+    }
     show("baseline");
     Object.assign(state, { chip: "all", cat: it.category, group: it.group, focus: id, q: "" });
     $("q").value = "";
@@ -955,6 +1020,9 @@ const REPORT = /*__REPORT_DATA__*/null;
     { id: "skills", label: "Skills", title: "Skills: the role each one plays here", on: skillItems.length + pluginItems.length > 0,
       goal: "Which skills Claude can see in this project. Switch each one.",
       how: "Auto: Claude may run it unasked. Name only: cheaper listing. /slash only: runs only when you type it. Off: gone." },
+    { id: "installs", label: "Installs", title: "Installs: where each skill comes from", on: installs.length > 0,
+      goal: "Which installs are redundant: dead links, scratch work and copies.",
+      how: "Switching a skill off only hides it. Remove takes the install itself away." },
     { id: "recs", label: "Recommendations", title: "Recommendations", on: HAS_HIST,
       goal: HAS_HIST ? `What ${R.history.days} days of your usage suggest turning down.` : "",
       how: "Bear only touches what was never used. Bull goes further. Select what you agree with." },
@@ -994,6 +1062,7 @@ const REPORT = /*__REPORT_DATA__*/null;
     const badge = (id, text, cls) => { const n = $("n-" + id); if (n) { n.textContent = text; n.className = "n" + (cls ? " " + cls : ""); } };
     badge("baseline", "~" + kfmt(R.first_turn_tokens || baseline));
     badge("skills", String(skillItems.length));
+    badge("installs", String(installs.filter((g) => g.problem).length), "warn");
     if (HAS_HIST) badge("recs", String(recRows().length));
     badge("flags", String(R.flags.length), "warn");
     badge("plan", p.actions.length ? String(p.actions.length) : "", "hot");

@@ -4,18 +4,23 @@
     skills.py [list] [--project DIR] [--role auto|name|slash|off] [--all] [--json]
     skills.py set NAME... STATE [--scope global|project] [--project DIR] [--apply]
     skills.py set --plugin NAME... on|off [--scope global|project] [--project DIR] [--apply]
+    skills.py installs [--all] [--json]
+    skills.py remove NAME... [--force] [--apply]
 
 STATE: auto (on), name (name-only), slash (user-invocable-only), off.
 Without --scope, `set` writes where the current value comes from: the project file if a
-project setting decides the skill here, else global. It prints a dry run (role before ->
-after, every file edit); --apply writes it with backups and an undo file (apply_plan.py).
+project setting decides the skill here, else global.
+`installs` shows where each skill is installed, redundant ones first (installs.py).
+`remove` takes a skill out of every folder that has it; --force also removes one that an
+app or the skills CLI manages.
+`set` and `remove` print a dry run: one sentence per change, then every edit. --apply
+writes it with backups and an undo file (apply_plan.py).
 Changes take effect in the next session.
 """
 
 from __future__ import annotations
 
 import argparse
-import difflib
 import json
 import os
 import sys
@@ -23,7 +28,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import apply_plan  # noqa: E402
+import installs  # noqa: E402
 import inventory  # noqa: E402
+from explain import hint  # noqa: E402
+from inventory import SHORT  # noqa: E402
 
 ALIAS = {
     "auto": "on", "on": "on",
@@ -32,7 +40,6 @@ ALIAS = {
     "user-invocable-only": "user-invocable-only", "uio": "user-invocable-only",
     "off": "off",
 }
-SHORT = {"on": "auto", "name-only": "name", "user-invocable-only": "/slash", "off": "off", None: "-"}
 HEAD = {
     "on": "AUTO: model sees name + description and may run it unasked; /name works",
     "name-only": "NAME ONLY: model sees just the name; /name works",
@@ -111,7 +118,7 @@ def cmd_list(inv: dict, role: str | None, show_all: bool):
         print("  " + ", ".join(f"{s['name']}={'/'.join(SHORT[v] for v in s['layers'].values())}"
                                for s in inv["stale"]))
     if inv["broken_links"]:
-        print("\nBROKEN LINKS in ~/.claude/skills")
+        print(f"\nBROKEN LINKS · {len(inv['broken_links'])} (skills.py remove NAME)")
         for b in inv["broken_links"]:
             print(f"  {b}")
 
@@ -131,7 +138,6 @@ def cmd_set(inv: dict, project: Path, names: list[str], state: str, scope: str |
                 errors.append(f"{n}: {p['kind']} plugin has no setting ({p['where']}); see references/levers.md")
             else:
                 sc = scope or "global"
-                print(f"• plugin {p['name']}: {'on' if p['enabled'] else 'off'} → {state} ({sc})")
                 actions.append({"kind": "plugin", "target": p["name"], "plugin_id": p["id"],
                                 "action": "enable" if state == "on" else "disable", "scope": sc})
     else:
@@ -147,47 +153,48 @@ def cmd_set(inv: dict, project: Path, names: list[str], state: str, scope: str |
                 errors.append(f"{n}: installed only in {', '.join(e['installed_in'])}; run this there")
             else:
                 sc = scope or ("project" if e["set_by"] in ("project", "project-shared") else "global")
-                after = inventory.predict(e, state, sc)
-                d = inventory.tokens(e, after) - inventory.tokens(e, e["role"])
-                note = "" if after != e["role"] else (
-                    " (no change here: " + ("locked by its SKILL.md)" if e["locked"] else
-                                            "a project setting wins; use --scope project)" if sc == "global" else "already so)"))
-                print(f"• {n}: {SHORT[e['role']]} → {SHORT[after]} ({sc})"
-                      + (f", {'+' if d > 0 else '−'}~{abs(d):,} tokens/session" if d else "") + note)
                 actions.append({"kind": "skill", "target": n, "action": state, "scope": sc,
                                 "source": e["scope"]})
-    edits = []
-    for a in actions:
-        try:
-            es, warns = apply_plan.compile_action(a, project)
-        except ValueError as exc:
-            errors.append(str(exc))
+    changes, rejected = apply_plan.stage(actions, inv, project)
+    apply_plan.run(changes, errors + rejected, do_apply, "set")
+
+
+INSTALL_HEAD = {
+    "dead link": "DEAD LINK: the target is gone",
+    "scratch": "SCRATCH: the source is in a hidden folder, an agent's scratch work",
+    "copy": "COPY: same text as another install",
+    "linked": "LINKED", "own folder": "OWN FOLDER",
+}
+
+
+def cmd_installs(groups: list[dict], show_all: bool):
+    for status, redundant in installs.STATUS.items():
+        rows = [(g, r) for g in groups for r in g["installs"] if r["status"] == status]
+        if not rows or not (redundant or show_all):
             continue
-        for w in warns:
-            print(f"  ! {w}")
-        edits.extend(es)
-    for e in errors:
-        print(f"  ✗ {e}")
-    if not edits:
-        sys.exit("\nNo applicable edits.")
-    apply_plan.run(edits, do_apply, "set")
-
-
-def hint(n: str, known) -> str:
-    m = difflib.get_close_matches(n, list(known), n=3)
-    return f" (did you mean {', '.join(m)}?)" if m else ""
+        n = len({g["name"] for g, _ in rows})
+        print(f"\n{INSTALL_HEAD[status]} · {n} skill{'s' * (n != 1)}, {len(rows)} install{'s' * (len(rows) != 1)}")
+        w = max(len(g["name"]) for g, _ in rows)
+        for g, r in rows:
+            by = f" · managed by {g['managed_by']}" if g["managed_by"] else ""
+            what = f"= {r['copy_of']}" if r["copy_of"] else f"→ {r['source']}" if r["kind"] == "link" else ""
+            print(f"  {g['name']:<{w}}  {r['root']:<16}  {r['tools']:<17}  {what}{by}".rstrip())
+    healthy = sum(1 for g in groups if not g["problem"])
+    print(f"\n{len(groups) - healthy} redundant · {healthy} healthy" + ("" if show_all else " (--all lists them)"))
+    print("One source linked into both folders is how it reaches both tools, not a duplicate.")
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("cmd", nargs="?", default="list", choices=("list", "set"))
-    ap.add_argument("args", nargs="*", help="set: NAME... STATE")
+    ap.add_argument("cmd", nargs="?", default="list", choices=("list", "set", "installs", "remove"))
+    ap.add_argument("args", nargs="*", help="set: NAME... STATE; remove: NAME...")
     ap.add_argument("--project", default=os.getcwd())
     ap.add_argument("--role", choices=("auto", "name", "slash", "off"))
-    ap.add_argument("--all", action="store_true", help="list skills that live only in other projects")
+    ap.add_argument("--all", action="store_true", help="list: also skills that live only in other projects; installs: also healthy ones")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--scope", choices=("global", "project"))
     ap.add_argument("--plugin", action="store_true", help="set: NAMEs are plugins")
+    ap.add_argument("--force", action="store_true", help="remove: also what an app or the skills CLI manages")
     ap.add_argument("--apply", action="store_true")
     a = ap.parse_args()
     project = Path(a.project).resolve()
@@ -197,6 +204,19 @@ def main():
             print(json.dumps(inv, indent=1))
         else:
             cmd_list(inv, ALIAS.get(a.role) if a.role else None, a.all)
+        return
+    if a.cmd == "installs":
+        if a.json:
+            print(json.dumps(inv["installs"], indent=1))
+        else:
+            cmd_installs(inv["installs"], a.all)
+        return
+    if a.cmd == "remove":
+        if not a.args:
+            ap.error("remove needs NAME...")
+        changes, rejected = apply_plan.stage(
+            [{"kind": "install", "target": n, "action": "remove", "force": a.force} for n in a.args], inv, project)
+        apply_plan.run(changes, rejected, a.apply, "remove")
         return
     if len(a.args) < 2 or a.args[-1].lower() not in ALIAS:
         ap.error("set needs NAME... STATE (auto | name | slash | off)")

@@ -55,6 +55,16 @@ is why `apply_plan.py` re-reads it right before an atomic write.
   built-in command then match nothing on disk; the Skills panel lists them under
   "settings for skills not on disk", next to overrides for removed skills.
 
+## Skill installs
+
+No setting removes an install; `skillOverrides` only hides it, and only from Claude Code.
+
+- Claude Code reads `~/.claude/skills`; Codex, Gemini CLI and similar tools read `~/.agents/skills`.
+- The skills CLI (`npx skills`) records what it installed in `~/.agents/.skill-lock.json`.
+  It keeps the folder in `~/.agents/skills` and links it into `~/.claude/skills`.
+- An app with a skills-dir plugin may also write each plugin skill to
+  `~/.agents/skills/<plugin>-<skill>`, for tools that cannot load the plugin.
+
 ## Plugins: `enabledPlugins`
 
 `enabledPlugins: { "<plugin>@<marketplace>": true | false }`

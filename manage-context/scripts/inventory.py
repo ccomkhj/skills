@@ -20,6 +20,8 @@ First match wins:
   5. on
 Frontmatter `user-invocable: false` hides /name (model only); reported as `model_only`.
 
+Where each skill is installed, and which installs are redundant, is installs.py.
+
 Reads names, paths, frontmatter flags and settings. ~/.claude.json is read only for
 its project paths (keys), never its values.
 
@@ -32,12 +34,17 @@ import argparse
 import json
 import os
 import re
+import sys
 from pathlib import Path
 
-HOME = Path.home()
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import installs  # noqa: E402
+from installs import HOME, is_plugin_dir, load_json, tilde  # noqa: E402
+
 CLAUDE_DIR = HOME / ".claude"
 CLAUDE_JSON = HOME / ".claude.json"
 STATES = ("on", "name-only", "user-invocable-only", "off")
+SHORT = {"on": "auto", "name-only": "name", "user-invocable-only": "/slash", "off": "off", None: "-"}
 LAYERS = ("global", "project-shared", "project")  # precedence low -> high
 ACCOUNT_PREFIX = "anthropic-skills"  # claude.ai account skills, synced into ~/.claude/skills/synced
 MANAGED = (
@@ -47,18 +54,6 @@ MANAGED = (
 CPT = 3.5  # chars per token for skills not in a transcript
 # Scopes whose skills obey skillOverrides (local plugin skills do not).
 OVERRIDABLE = {"global", "project", "account", "synced", "bundled"}
-
-
-def load_json(path: Path, default=None):
-    try:
-        return json.loads(path.read_text())
-    except (OSError, ValueError):
-        return default
-
-
-def tilde(p) -> str:
-    s, h = str(p), str(HOME)
-    return "~" + s[len(h):] if s == h or s.startswith(h + "/") else s
 
 
 def layer_files(project: Path) -> dict[str, Path]:
@@ -94,10 +89,6 @@ def _flag(v: str | None, default: bool) -> bool:
     if v is None or v == "":
         return default
     return v.strip().lower() in ("true", "yes", "on", "1")
-
-
-def _is_plugin_dir(d: Path) -> bool:
-    return (d / "plugin.json").exists() or (d / ".claude-plugin" / "plugin.json").exists()
 
 
 def _manifest(root: Path) -> dict:
@@ -219,6 +210,14 @@ def predict(e: dict, target: str, scope: str) -> str | None:
     return resolve(probe, {}, {})[0]
 
 
+def settings_only(name: str, inv: dict) -> dict:
+    """Entry for a skill with no file on disk (bundled with Claude Code), from its settings."""
+    e = _entry(name, "skill", "bundled", None, "ships with Claude Code")
+    e["layers"] = next((s["layers"] for s in inv["stale"] if s["name"] == name), {})
+    e["role"], e["set_by"], e["locked"] = resolve(e, {}, {})
+    return e
+
+
 def build(project: Path, listed: dict[str, str] | None = None) -> dict:
     """Inventory for `project`. `listed` maps skill names in a session's listing to their text."""
     project = project.resolve()
@@ -248,15 +247,11 @@ def build(project: Path, listed: dict[str, str] | None = None) -> dict:
         put(_entry(md.stem, "command", "project", md, tilde(md)))
 
     plugins: dict[str, dict] = {}
-    broken: list[str] = []
     gdir = CLAUDE_DIR / "skills"
     for d in sorted(gdir.iterdir()) if gdir.is_dir() else []:
         if d.name.startswith(".") or d.name == "synced":
             continue
-        if d.is_symlink() and not d.exists():
-            broken.append(f"{tilde(d)} → {tilde(os.readlink(d))}")
-            continue
-        if _is_plugin_dir(d):
+        if is_plugin_dir(d):
             short = _manifest(d).get("name") or d.name
             plugins[short] = {"name": short, "id": None, "kind": "skills-dir", "enabled": True,
                               "set_by": None, "where": tilde(d.resolve()), "members": []}
@@ -341,6 +336,9 @@ def build(project: Path, listed: dict[str, str] | None = None) -> dict:
         e["layers"] = {k: ov[k][e["name"]] for k in LAYERS if e["name"] in ov[k]}
         e["role"], e["set_by"], e["locked"] = resolve(e, policy, plugins)
 
+    installed = installs.collect({
+        e["name"]: Path(e["path"]).expanduser() for e in skills.values()
+        if e["scope"] == "plugin" and e["kind"] == "skill" and e["path"] and plugins[e["plugin"]]["enabled"]})
     stale = [
         {"name": n, "layers": {k: ov[k][n] for k in LAYERS if n in ov[k]}}
         for n in sorted({n for k in LAYERS for n in ov[k]} - set(skills))
@@ -352,7 +350,9 @@ def build(project: Path, listed: dict[str, str] | None = None) -> dict:
         "skills": sorted(skills.values(), key=lambda e: e["name"]),
         "plugins": sorted(plugins.values(), key=lambda p: p["name"]),
         "stale": stale,
-        "broken_links": broken,
+        "installs": installed,
+        "broken_links": [f"{r['path']} → {r['source']}" for g in installed for r in g["installs"]
+                         if r["status"] == "dead link"],
         "projects_scanned": len(others),
         "disable_bundled": bool(settings["global"].get("disableBundledSkills")),
         "settings_mtime": max(mtimes) if mtimes else 0,

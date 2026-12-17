@@ -77,7 +77,7 @@ Five stages for a PM working on an existing Next.js/React app. Each runs alone; 
 
 | Skill | Version | Description |
 |-------|---------|-------------|
-| [manage-context](./manage-context) | 1.3.0 | See what fills your context window and switch each skill, plugin, MCP server or tool on or off. `/manage-context` |
+| [manage-context](./manage-context) | 1.4.0 | See what fills your context window, switch each skill, plugin, MCP server or tool on or off, and remove redundant skill installs. `/manage-context` |
 | [scan-sessions-and-learn](./scan-sessions-and-learn) | 1.7.1 | Review recent sessions for recurring workflows and friction, and route each lesson to the right fix |
 | [organize-skill-mcp](./organize-skill-mcp) | 1.0.0 | Scan skill and MCP configs across tools (Claude, Cursor, Codex, …) and suggest cleanup |
 | [find-overlapping-skills](./find-overlapping-skills) | 1.0.0 | Find duplicate or overlapping skills and disable the extras |
@@ -124,7 +124,7 @@ npx skills add ccomkhj/skills --full-depth   # --full-depth includes the plugin-
 /plugin install product-bridge@ccomkhj-skills
 ```
 
-**Manually:** clone and run [`sync.sh`](./sync.sh). It symlinks every skill into `~/.claude/skills` and `~/.agents/skills`, and never overwrites real files.
+**Manually:** clone and run [`sync.sh`](./sync.sh). It symlinks every skill into `~/.claude/skills` and `~/.agents/skills`, and never overwrites real files. It also removes links to skills this repo no longer has; `--dry-run` shows the changes first. To leave a skill out, add its name to `.sync-skip` at the repo root.
 
 ```bash
 git clone git@github.com:ccomkhj/skills.git
