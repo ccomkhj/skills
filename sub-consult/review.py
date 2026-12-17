@@ -1,4 +1,7 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# ///
 """Run one sub-consult reviewer from panel.toml and print its review.
 
   review.py list                                   panel roster, one reviewer per line
@@ -91,8 +94,9 @@ def run_codex(r, prompt, session=None):
     with tempfile.NamedTemporaryFile(suffix=".md", delete=False) as f:
         last = f.name
     if session:
-        # resume keeps the session's model; the sandbox must be re-asserted.
-        cmd = ["codex", "exec", "resume", "--skip-git-repo-check", *effort,
+        # resume inherits neither: without -m, --ignore-user-config falls back to the CLI's
+        # default model, and the sandbox resets too.
+        cmd = ["codex", "exec", "resume", "-m", r["model"], "--skip-git-repo-check", *effort,
                "-c", 'sandbox_mode="read-only"', "-o", last, session, "-"]
     else:
         cmd = ["codex", "exec", "-m", r["model"], *effort, "-s", "read-only",

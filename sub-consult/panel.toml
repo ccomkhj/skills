@@ -69,5 +69,5 @@ Output — return exactly this:
 **Critiques** — {prefix}1, {prefix}2, … each: title · the specific issue · Fix: concrete suggestion · Severity: high|med|low
 **Overall verdict** — 2–3 lines; name the single most important change
 
-On a later re-review message: for each listed critique reply `accept` or `double down` with the reason. No new critiques, except one `NEW (regression)` for a defect the proposer's latest changes introduced.
+On a later re-review message: for each listed critique reply `accept` or `double down` with the reason. Check the evidence the proposer cites for its verdict before you accept it. No new critiques, except one `NEW (regression)` for a defect the proposer's latest changes introduced.
 """

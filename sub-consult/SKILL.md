@@ -24,15 +24,15 @@ Personas split the review into lanes, so the panel gives you several different r
 The Agent tool can set a subagent's `model` but not its effort. So [`review.py`](review.py), in this skill's directory, starts each reviewer through its own CLI with the TOML's model and effort:
 
 ```bash
-python3 <skill-dir>/review.py list                                     # roster
-python3 <skill-dir>/review.py start  <name> <brief-file>               # first review
-python3 <skill-dir>/review.py resume <name> <session-id> <message-file> # re-review, same session
+<skill-dir>/review.py list                                     # roster
+<skill-dir>/review.py start  <name> <brief-file>               # first review
+<skill-dir>/review.py resume <name> <session-id> <message-file> # re-review, same session
 ```
 
-- Reviewers are isolated from your config. `claude` runs as `claude -p --model <m> --effort <e> --strict-mcp-config` with only Read/Grep/Glob/Bash and **no MCP servers**, and destructive Bash (`rm`, `git commit`/`push`/`stash`/`checkout`/`restore`/`switch`/`reset`/`clean`) is denied; beyond that, it is read-only by instruction. `codex` runs as `codex exec -m <m> --ignore-user-config` in a `read-only` sandbox, re-asserted on resume. Never drop these flags: `--tools` and `-s read-only` don't block MCP tools, and a reviewer with your Slack/Outlook/Kubernetes tools could act on them.
+- Reviewers are isolated from your config. `claude` runs as `claude -p --model <m> --effort <e> --strict-mcp-config` with only Read/Grep/Glob/Bash and **no MCP servers**, and destructive Bash (`rm`, `git commit`/`push`/`stash`/`checkout`/`restore`/`switch`/`reset`/`clean`) is denied; beyond that, it is read-only by instruction. `codex` runs as `codex exec -m <m> --ignore-user-config` in a `read-only` sandbox, with model and sandbox both re-asserted on resume. Never drop these flags: `--tools` and `-s read-only` don't block MCP tools, and a reviewer with your Slack/Outlook/Kubernetes tools could act on them.
 - Output is a `session: <id>` line, a blank line, then the review verbatim. **Keep each reviewer's session id**, because re-review resumes that session and the reviewer remembers its own critiques. The script writes nothing to disk, so the session ids in your context are the only state. `session: none` means the review is valid but can't be resumed: use it, and leave that reviewer out of re-reviews.
 - On failure it prints `UNAVAILABLE: <reason>` and exits 1.
-- Reviewers always run at the git root of your current directory (so drifting into a subfolder doesn't matter) and read your working tree, uncommitted changes included. Outside a git repo it refuses with `UNAVAILABLE: not inside a git repo`; `cd` to the repo under review. Requires Python 3.11+.
+- Reviewers always run at the git root of your current directory (so drifting into a subfolder doesn't matter) and read your working tree, uncommitted changes included. Outside a git repo it refuses with `UNAVAILABLE: not inside a git repo`; `cd` to the repo under review. Run it directly: its shebang has `uv` pick Python 3.11+, and bare `python3` on macOS is 3.9.
 
 ## Round shape
 
@@ -51,9 +51,9 @@ Default **5 rounds**. `--number n` sets the cap. It is a maximum: [early termina
 ## Running the panel
 
 - **R2 (first review):** write the review brief to **one** temp file (your scratchpad if you have one, else `mktemp`). Then, **in one message**, issue one Bash call per reviewer in `panel.toml`: `review.py start <name> <brief-file>`, each with `run_in_background: true`. They run concurrently. An `xhigh` review can outlast the 10-minute foreground Bash cap, and the harness notifies you as each one finishes. Record each reviewer's `session:` id.
-- **R4 and later (re-review):** for each reviewer that has something to re-review, write a message file and run `review.py resume <name> <session-id> <message-file>`, again all in one message and in the background. **Never `start` a fresh review after R2**: the resumed session already holds its critiques. A reviewer is re-reviewed when A marked any of its critiques `object` or `partial`, **or** changed code for any of them. Its message carries A's verdicts on **that reviewer's own** critiques plus a short list of the changes made for them, so it can check for regressions. A reviewer with nothing disputed and no changes made for it gets no re-review.
+- **R4 and later (re-review):** for each reviewer that has something to re-review, write a message file and run `review.py resume <name> <session-id> <message-file>`, again all in one message and in the background. **Never `start` a fresh review after R2**: the resumed session already holds its critiques. A reviewer is re-reviewed when A marked any of its critiques `object` or `partial`, **or** changed code for any of them. Its message carries A's verdicts on **that reviewer's own** critiques plus the changes made for them, so it can check for regressions. Give it the diff, not "read it again": when the proposal is a document you revise, keep the reviewed copy and point the reviewer at `diff <old> <new>`. A reviewer with nothing disputed and no changes made for it gets no re-review.
 
-Each reviewer's output **is** its part of the round. Wait for all of them, read them, then act.
+Each reviewer's output **is** its part of the round. Wait for all of them, read them, print the [digest](#surfacing-rounds-in-chat), then act.
 
 If a reviewer prints `UNAVAILABLE: …`, retry it once when it failed fast (CLI missing, unauthenticated, bad JSON). Don't retry a timeout; that costs another half hour. If it fails again or timed out, continue with the rest of the panel and state the gap in the synthesis.
 
@@ -80,7 +80,7 @@ Stay in your lane; each round is narrow on purpose.
 
 - **Propose (R1, A).** Read the question. For coding, write the actual code and run the test *before* writing the rationale. Don't paste the code in full. State the design decision and why.
 - **Review (even rounds, panel).** Each reviewer reads the latest proposal/response and, for coding, `git diff`, then runs the test. Each returns agreements plus critiques numbered with its own prefix.
-- **Respond (odd interior rounds, A).** First **merge duplicates**: when reviewers raise the same point, answer it once as `F2 = O1 = A3`. A point raised independently by two or more reviewers carries more weight. It is still not proof. Then, for each critique, give a verdict (`agree` / `partial` / `object`) and the action you took. Address **every** critique from every reviewer; skipping one is a bug. **Don't rubber-stamp.** Agreement carries the burden of proof. Before you `agree` on a `high`-severity critique, verify it against the actual files (re-read / re-run). A claim you can't independently confirm is `partial` at best, and a reviewer over-flag is an `object`. When reviewers contradict each other (Pragmatist says "cut it", Skeptic says "guard it"), pick one side, say why, and carry the tension into the synthesis. Dissent can be quick. Blanket agreement is a smell. If you changed code, re-run the test and note the result.
+- **Respond (odd interior rounds, A).** First **merge duplicates**: when reviewers raise the same point, answer it once as `F2 = O1 = A3`. A point raised independently by two or more reviewers carries more weight. It is still not proof. Then, for each critique, give a verdict (`agree` / `partial` / `object`) and the action you took. Address **every** critique from every reviewer; skipping one is a bug. **Don't rubber-stamp.** Agreement carries the burden of proof. Before you `agree` on a `high`-severity critique, verify it against the actual files (re-read / re-run), and put what you checked (file:line or command) in the verdict: the reviewer checks that cite in re-review. A claim you can't independently confirm is `partial` at best, and a reviewer over-flag is an `object`. When reviewers contradict each other (Pragmatist says "cut it", Skeptic says "guard it"), pick one side, say why, and carry the tension into the synthesis. Dissent can be quick. Blanket agreement is a smell. If you changed code, re-run the test and note the result. Print your verdicts before launching the re-review; the user can't steer a response they never saw.
 - **Re-review (every panel round after R2, only when `n >= 5`).** For each of its items A objected to or partially applied, the reviewer decides `accept` or `double down`. **No fresh critiques, with one exception:** a *regression A's latest response introduced* may be raised as a single finding labeled `NEW (regression)`, scoped strictly to defects those changes created. Later rounds treat it like any other critique. The panel gets the last word in each re-review.
 - **Synthesize (final round, A).** Write the user-facing close: what you landed on, where the panel agreed, where reviewers disagreed with you or with each other, unresolved tensions stated plainly, and what you need from the user. Then stop and ask. **At `n=3` there is no respond round, so the synthesis carries it**: give a verdict (`agree` / `partial` / `object`) for every critique inside the close, so none vanishes unaddressed.
 
@@ -111,7 +111,7 @@ After every round, print a digest **before** your next action: 5–15 lines, gro
 
 ```
 **My R3:**
-- ✓ Agreed O1, O2, F1 = A1
+- ✓ Agreed O1 (`run.sh:49-64`), O2 (re-ran the test), F1 = A1
 - ↳ A2: partial — kept the shape, reused the existing helper
 - ✗ F2: object — the extra option is required by <caller>
 ```
