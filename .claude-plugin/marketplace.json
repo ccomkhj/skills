@@ -16,6 +16,10 @@
     {
       "source": "./product-bridge",
       "name": "product-bridge"
+    },
+    {
+      "source": "./night-shift",
+      "name": "night-shift"
     }
   ]
 }

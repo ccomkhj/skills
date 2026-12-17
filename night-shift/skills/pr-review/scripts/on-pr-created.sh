@@ -7,6 +7,9 @@
 #     "hooks": [{ "type": "command", "timeout": 10,
 #                 "command": "$HOME/.claude/skills/pr-review/scripts/on-pr-created.sh" }] }
 
+# A driver that starts the review itself (night-shift) sets this, so a builder still pushing isn't reviewed early.
+[[ -n ${PR_REVIEW_HOOK_OFF:-} ]] && exit 0
+
 in=$(cat)
 cmd=$(jq -r '.tool_input.command // ""' <<<"$in")
 [[ $cmd == *"gh pr create"* ]] || exit 0

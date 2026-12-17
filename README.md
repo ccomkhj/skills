@@ -2,7 +2,7 @@
 
 My personal [Agent Skills](https://docs.claude.com/en/docs/claude-code/skills) for Claude Code (most also work in Codex, Gemini CLI, …).
 
-Each folder is one skill: a `SKILL.md` (what the agent reads) plus optional `references/`, `scripts/` and `agents/`. Three folders, `long-haul`, `dual-haul` and `product-bridge`, are **plugins** that bundle several skills under `skills/`. Full details are in each `SKILL.md`.
+Each folder is one skill: a `SKILL.md` (what the agent reads) plus optional `references/`, `scripts/` and `agents/`. Four folders, `long-haul`, `dual-haul`, `product-bridge` and `night-shift`, are **plugins** that bundle several skills under `skills/`. Full details are in each `SKILL.md`.
 
 ## Long-horizon & multi-agent loops
 
@@ -17,6 +17,16 @@ Orchestrators that keep working toward a goal over many turns.
 | [haul-goal](./long-haul/skills/haul-goal) | 2. Turn the spec into a `/goal` completion condition |
 | [haul-loop](./long-haul/skills/haul-loop) | 3. Per-turn explore/exploit loop; `--background` runs overnight |
 | [haul-ship](./long-haul/skills/haul-ship) | 4. Report goal vs. achieved, commit, open a PR |
+
+### night-shift — overnight job to reviewed PR (plugin, v0.1.0)
+
+Submit a job in the evening; by morning one PR exists, built unattended by pstack, proven against the job's own check, with an independent verdict. Nothing merges unattended. [How it works, with a diagram](./night-shift/README.md).
+
+| Skill | Version | Description |
+|-------|---------|-------------|
+| [night-submit](./night-shift/skills/night-submit) | 0.1.0 | Agree a fixed spec and an executable check, preflight them, and detach the overnight build. `/night-submit <repo>` |
+| [pr-review](./night-shift/skills/pr-review) | 1.4.0 | A fresh headless session reviews a PR's exact head commit: the pr-classify classifier plus a standards/spec code review, every finding verified, only evidenced issues raised. One PR comment, a status, inline findings, and a `verdict.json` for drivers. Started by the job driver or by a hook on `gh pr create`. Report only |
+| [pr-classify](./night-shift/skills/pr-classify) | 1.4.0 | A fresh reviewer recommends merging, targeted human review, waiting for checks, or fixing a blocker. Records a GitHub status and asks before merging or promoting dev → main. `/pr-classify [PR]` |
 
 ### dual-haul — Claude-vs-Codex race (plugin, v1.0.0)
 
@@ -95,8 +105,6 @@ manage-context's report opens on **Where the baseline goes**: the tokens every s
 |-------|---------|-------------|
 | [humanizer](./humanizer) | 2.8.1 | Remove signs of AI-generated writing. Based on [blader/humanizer](https://github.com/blader/humanizer) |
 | [simplify-python](./simplify-python) | 1.0.0 | Make recent Python cleaner without changing behavior |
-| [pr-classify](./pr-classify) | 1.4.0 | A fresh reviewer recommends merging, targeted human review, waiting for checks, or fixing a blocker. Records a GitHub status and asks before merging or promoting dev → main. `/pr-classify [PR]` |
-| [pr-review](./pr-review) | 1.3.0 | Opening a PR from Claude Code starts a fresh background session (via a hook) that runs the pr-classify classifier plus a standards/spec code review on the PR's exact head commit, verifies every finding against the code, and raises only evidenced issues (each with a risk) alongside the safety assumptions and evidence in a PR comment, status and inline findings. Report only. Hook install line in `scripts/on-pr-created.sh` |
 | [pr-report](./pr-report) | 1.0.0 | PR health dashboard: who each open PR is waiting on, cycle and pickup time, review coverage, size and risk, and /pr + /pr-classify adoption. Markdown in chat, `--html` for a full page. `/pr-report [owner/repo]` |
 | [log-progress](./log-progress) | 1.0.0 | Keep a living log of what was established, tested and rejected (with reasons), as one Linear comment edited in place or a markdown file, so the next agent can start a different experiment without re-running dead ends. `/log-progress [ISSUE-ID|path.md]` |
 | [slack-comm](./slack-comm) | 3.0.0 | Turn the session's work into a short Slack report or request, saved as a draft. `/slack-comm` |
@@ -122,6 +130,7 @@ npx skills add ccomkhj/skills --full-depth   # --full-depth includes the plugin-
 /plugin install long-haul@ccomkhj-skills
 /plugin install dual-haul@ccomkhj-skills
 /plugin install product-bridge@ccomkhj-skills
+/plugin install night-shift@ccomkhj-skills
 ```
 
 **Manually:** clone and run [`sync.sh`](./sync.sh). It symlinks every skill into `~/.claude/skills` and `~/.agents/skills`, and never overwrites real files. It also removes links to skills this repo no longer has; `--dry-run` shows the changes first. To leave a skill out, add its name to `.sync-skip` at the repo root.

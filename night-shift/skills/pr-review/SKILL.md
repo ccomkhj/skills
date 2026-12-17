@@ -1,6 +1,6 @@
 ---
 name: pr-review
-version: 1.3.0
+version: 1.4.0
 description: Unattended reviewer for a PR you just opened. A hook starts a fresh headless session that runs the pr-classify classifier and a standards/spec code review on the PR's exact head commit, verifies every finding against the code, and raises only issues proven with evidence, each with a risk, alongside the safety assumptions and evidence. Posts one PR comment, a status, and the issues inline. Report only; never merges.
 argument-hint: "<PR URL> <run dir>"
 disable-model-invocation: true
@@ -33,7 +33,8 @@ Nobody is there to answer. Never ask. A missing input makes that part **incomple
    - **Classifier** (production risk): a background general-purpose subagent briefed with [../pr-classify/references/classifier.md](../pr-classify/references/classifier.md). Give it only pointers: PR URL, head SHA, checkout (disposable), run dir. It owns the suite run; don't run it twice. Wait for its report before step 3.
    - **Code review** (standards, spec conformance): `mattpocock-skills:code-review` inline, fixed point `<base SHA>`, spec `<run dir>/spec.md`. Unavailable → that part is incomplete.
 3. **Verify, then decide**, per [verdict.md](../pr-classify/references/verdict.md). Both reviews over-report: smells, preferences, and bugs that sound plausible but aren't in the code. Every finding is a candidate you try to disprove in the checkout. Only a candidate proven wrong becomes an issue, with its evidence and a risk; the PR sees nothing else. Write each candidate and what became of it to `<run dir>/candidates.md`, so a bug dropped by mistake can be found when tuning. Reassess the safety assumptions against both reviews and apply the decision gates.
-4. **Publish once**, comment last: it is the receipt, so it lands only after everything else.
+4. **Record the verdict** in `<run dir>/verdict.json` per [references/verdict-json.md](references/verdict-json.md). A driver decides its next step from this file: the comment is prose for people, and the commit status can't tell Wait from Review.
+5. **Publish once**, comment last: it is the receipt, so it lands only after everything else.
    - Re-read the PR's head SHA. If it moved since the pin, mark the comment stale and set no status. Otherwise set the status per [verdict-status.md](../pr-classify/references/verdict-status.md).
    - Post each issue that points at a changed line as an inline comment, all in one review per [references/inline-review.md](references/inline-review.md). An issue is acted on where the code is, not in a summary scrolled past.
    - Post the comment in [references/comment.md](references/comment.md) with `gh pr comment --body-file`.

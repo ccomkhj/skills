@@ -47,6 +47,8 @@ url=$pr_url
 proc_id() { ps -o lstart= -p "$1" 2>/dev/null | tr -s ' '; }
 mkdir -p "$ROOT"
 if ! mkdir "$dir" 2>/dev/null; then
+  # A launcher that just won mkdir has not written its state yet: wait before judging the dir abandoned.
+  [[ -f $dir/state ]] || sleep "${PR_REVIEW_CLAIM_WAIT:-2}"
   state=$(cat "$dir/state" 2>/dev/null || echo unknown)
   opid=$(sed -n 1p "$dir/proc" 2>/dev/null || true)
   ostart=$(sed -n 2p "$dir/proc" 2>/dev/null || true)
@@ -57,12 +59,16 @@ if ! mkdir "$dir" 2>/dev/null; then
   if [[ $state == "done" && $force == 0 ]]; then
     log "already reviewed: $dir (rerun with --force)"; exit 0
   fi
+  # Reclaiming is exclusive too, or two launchers take over one dead run. A marker a crashed reclaimer left goes stale after a minute.
+  [[ -n $(find "$dir/reclaim" -maxdepth 0 -mmin +1 2>/dev/null) ]] && rmdir "$dir/reclaim"
+  mkdir "$dir/reclaim" 2>/dev/null || { log "another launcher is reclaiming: $dir"; exit 0; }
   log "reclaiming ($state): $dir"
   rm -rf "$src"
 fi
 claimed=1
 echo running > "$dir/state"
 printf '%s\n%s\n' "$$" "$(proc_id $$)" > "$dir/proc"
+rmdir "$dir/reclaim" 2>/dev/null || true
 
 # Pin: the exact head in the run's own clone, so neither a push mid-review nor the author's
 # working tree can change what is judged. Blobless: full history (merge-base works), contents on demand.

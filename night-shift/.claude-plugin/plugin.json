@@ -1,0 +1,18 @@
+{
+  "name": "night-shift",
+  "description": "Overnight coding jobs: agree a fixed spec and an executable check in the evening, and by morning an unattended headless poteto-mode build has opened one PR, proven it against the check, and collected an independent pr-review verdict. Nothing merges unattended.",
+  "version": "0.1.0",
+  "author": {
+    "name": "Huijo Kim",
+    "email": "huijo.kim@voids.ai"
+  },
+  "license": "MIT",
+  "keywords": [
+    "overnight",
+    "unattended",
+    "headless",
+    "pr",
+    "review",
+    "acceptance-check"
+  ]
+}

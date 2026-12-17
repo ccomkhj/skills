@@ -1,0 +1,355 @@
+#!/usr/bin/env bash
+# night-shift job driver: one overnight coding job, from a fixed spec and check to a reviewed PR.
+#
+#   job.sh new <repo dir | GitHub URL> <spec.md> <check.sh> [--issue <GitHub issue URL>] [--allow-unprotected]
+#   job.sh start <job>     detach the driver under caffeinate -i; safe to close the terminal
+#   job.sh resume <job>    the same, after a reboot or a killed driver
+#   job.sh run <job>       the driver loop itself (what start detaches)
+#   job.sh status [job]
+#
+# Job dir $NIGHT_SHIFT_HOME (default ~/.cache/night-shift)/<job>/:
+#   spec.md, check.sh    read-only copies; `check.sh <checkout>` exits 0 when the spec is met
+#   job.json             repo, clone_url, base, branch, issue, credentials (at submit)
+#   session, state, proc, clone/, attempts.log, baseline.log, claude.log, review.log, result.md
+#   accept/, accept.log, accepted (PR head the check passed at); decisions.md and blocked are the builder's
+# States: new, building, reviewing; end states ready | review | needs-human | failed; refused (preflight).
+# Every step is derived from what exists (blocked, the PR, the check, the verdict), so a crash or rerun converges.
+set -uo pipefail
+
+ROOT=${NIGHT_SHIFT_HOME:-$HOME/.cache/night-shift}
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+REVIEW=${NIGHT_SHIFT_REVIEW:-$HERE/../../pr-review/scripts/run.sh}   # the sibling skill in this plugin
+PR_ROOT=${PR_REVIEW_HOME:-$HOME/.cache/pr-review}
+MAX_ATTEMPTS=${NIGHT_SHIFT_MAX_ATTEMPTS:-6}       # attempts that ran, build and review together
+DEADLINE=${NIGHT_SHIFT_DEADLINE:-36000}           # seconds, per driver run
+MIN_RUN=${NIGHT_SHIFT_MIN_RUN:-60}                # a shorter attempt could not run (usage limit, auth): back off only
+BACKOFF=${NIGHT_SHIFT_BACKOFF:-60}                # seconds after an attempt; doubles while attempts cannot run
+BACKOFF_MAX=${NIGHT_SHIFT_BACKOFF_MAX:-1800}
+BUILD_TIMEOUT=${NIGHT_SHIFT_BUILD_TIMEOUT:-10800}
+REVIEW_TIMEOUT=${NIGHT_SHIFT_REVIEW_TIMEOUT:-7200}
+CHECK_TIMEOUT=${NIGHT_SHIFT_CHECK_TIMEOUT:-3600}
+LOCK=$ROOT/.lock                                  # held by the one live driver: one job per machine
+REF=$HERE/../references
+
+id="" J="" claimed=0 failures=0
+repo="" clone_url="" base="" branch="" issue="" pr_url="" pr_head="" why="" action="" vfile="" cred="" cred_env=()
+
+log() { local line; line="$(date '+%F %T') $*"; echo "$line" >&2; if [[ -d $J ]]; then echo "$line" >> "$J/attempts.log"; fi; }
+is_end() { case $1 in ready|review|needs-human|failed|refused) return 0 ;; esac; return 1; }
+trap 'if (( claimed )); then rm -rf "$LOCK"; fi' EXIT
+
+# Runs "$@" in its own process group and kills the whole group after $1 seconds: claude -p has no
+# timeout of its own, and the processes its tools started must not outlive it. Exit 124 on timeout.
+with_timeout() {
+  perl -e '
+    my $t = shift; my $pid = fork // die "fork: $!";
+    if (!$pid) { setpgrp; exec @ARGV or die "exec $ARGV[0]: $!\n" }
+    $SIG{ALRM} = sub { kill "TERM", -$pid; $SIG{ALRM} = sub { kill "KILL", -$pid }; alarm 10 };
+    alarm $t; waitpid $pid, 0; exit($? & 127 ? 124 : $? >> 8)' "$@"
+}
+
+# HTTPS with gh as the only credential helper, so GH_TOKEN, when set, decides what a push can reach.
+fresh_clone() { git -c credential.helper= -c 'credential.helper=!gh auth git-credential' clone -q "$@"; }
+
+# The one place that picks the build's GitHub credentials. A token scoped to the repo, from the Keychain,
+# is the real boundary (deny rules are only pattern matches); without one the build uses the normal gh login.
+credentials() {
+  local tok
+  if tok=$(security find-generic-password -s night-shift -a "$repo" -w 2>/dev/null) && [[ -n $tok ]]; then
+    cred_env=("GH_TOKEN=$tok"); cred="Keychain token night-shift/$repo"
+  else
+    cred_env=(-u GH_TOKEN); cred="normal gh login (no Keychain token night-shift/$repo)"
+  fi
+}
+
+## Claim: mkdir is the lock. A lock is taken over only when the driver it names is gone.
+proc_id() { ps -o lstart= -p "$1" 2>/dev/null | tr -s ' '; }
+alive() { # $1 job dir: its recorded driver still runs (same pid AND start time, not a recycled pid)
+  local pid start
+  { read -r pid; IFS= read -r start; } 2>/dev/null < "$1/proc" || return 1
+  [[ -n $pid && "$(proc_id "$pid")" == "$start" ]]
+}
+holder() { # prints the job whose live driver holds the lock
+  local j
+  [[ -d $LOCK ]] || return 1
+  [[ -f $LOCK/job ]] || sleep 2   # a driver that just won mkdir has not named its job yet
+  j=$(cat "$LOCK/job" 2>/dev/null) && alive "$ROOT/$j" && echo "$j"
+}
+refuse_if_running() {
+  local other
+  other=$(holder) || return 0
+  [[ $other == "$id" ]] && { echo "job $id is already running" >&2; exit 0; }
+  echo "refused: job $other is running; one job at a time" >&2; exit 1
+}
+claim() {
+  mkdir -p "$ROOT"
+  if ! mkdir "$LOCK" 2>/dev/null; then
+    refuse_if_running
+    # Taking over is exclusive too, or two drivers take over one dead lock. A crashed taker's marker goes stale after a minute.
+    if [[ -n $(find "$LOCK/reclaim" -maxdepth 0 -mmin +1 2>/dev/null) ]]; then rmdir "$LOCK/reclaim"; fi
+    mkdir "$LOCK/reclaim" 2>/dev/null || { echo "another driver is taking over the lock" >&2; exit 1; }
+    log "taking over the lock from a driver that is gone"
+  fi
+  claimed=1
+  printf '%s\n%s\n' "$$" "$(proc_id $$)" > "$J/proc"
+  echo "$id" > "$LOCK/job"   # after proc: whoever reads this name must find a live proc
+  rmdir "$LOCK/reclaim" 2>/dev/null || true
+}
+
+load() {
+  id=$1 J=$ROOT/$1
+  [[ $id != */* && -f $J/state ]] || { echo "no job $id under $ROOT" >&2; exit 1; }
+}
+
+## End of a job: result.md, one comment on the spec issue, then the state.
+finish() { # $1 end state, $2 why
+  local marker="<!-- night-shift:$id -->"
+  {
+    echo "## night-shift $id: $1"; echo; echo "$2"; echo
+    if [[ -n $pr_url ]]; then echo "- PR: $pr_url"; fi
+    echo "- Job dir: \`$J\` (log attempts.log, decision trail decisions.md)"
+    echo "- Build session: \`cd $J/clone && claude --resume $(cat "$J/session")\`"
+  } > "$J/result.md"
+  if gh issue view "$issue" --json comments -q '.comments[].body' 2>/dev/null | grep -qF "$marker"; then
+    log "the spec issue already has this job's comment"
+  elif { cat "$J/result.md"; echo; echo "$marker"; } | gh issue comment "$issue" --body-file - >/dev/null; then
+    log "commented on $issue"
+  else
+    log "could not comment on $issue"
+  fi
+  echo "$1" > "$J/state"
+  log "END $1: $2"
+  exit 0
+}
+die() { log "driver error: $*"; finish failed "The driver stopped: $*"; }
+
+## Accept: delivery (an open PR linking the spec issue) and acceptance (the check at its head) are different facts.
+reject() { why=$1; log "accept: $1"; }
+accepted() { # 0 accepted, 1 not yet (build), 2 cannot tell now (retry). Sets pr_url, pr_head.
+  local prs
+  prs=$(gh pr list -R "$repo" --head "$branch" --state open --json url,headRefOid,body,isDraft) \
+    || { log "accept: gh cannot list PRs; retrying later"; return 2; }
+  pr_url=$(jq -r '.[0].url // empty' <<<"$prs"); pr_head=$(jq -r '.[0].headRefOid // empty' <<<"$prs")
+  [[ -n $pr_url ]] || { reject "no open PR for $branch"; return 1; }
+  [[ $(jq -r '.[0].isDraft // false' <<<"$prs") == false ]] || { reject "the PR is a draft; it must be ready for review"; return 1; }
+  jq -e --arg i "$issue" '.[0].body // "" | contains($i)' <<<"$prs" >/dev/null \
+    || { reject "the PR body does not link the spec issue $issue"; return 1; }
+  [[ $(cat "$J/accepted" 2>/dev/null) == "$pr_head" ]] && return 0
+  rm -rf "$J/accept"
+  fresh_clone --branch "$branch" "$clone_url" "$J/accept" || { log "accept: cannot clone $clone_url; retrying later"; return 2; }
+  [[ $(git -C "$J/accept" rev-parse HEAD) == "$pr_head" ]] \
+    || { log "accept: $branch is not at the PR head ${pr_head:0:12} yet; retrying later"; return 2; }
+  if with_timeout "$CHECK_TIMEOUT" "$J/check.sh" "$J/accept" </dev/null > "$J/accept.log" 2>&1; then
+    echo "$pr_head" > "$J/accepted"; log "accept: check passes at ${pr_head:0:12}"; return 0
+  fi
+  reject "check.sh fails on a fresh clone of the PR head ${pr_head:0:12}: $(tail -n 5 "$J/accept.log")"; return 1
+}
+
+## Verdict: trusted only for the live head and not stale. Never run.sh's exit code, never the PR comment.
+verdict() { # sets action, vfile
+  # Run dir naming is run.sh's: <host>_<owner>_<repo>_<N>_<head12>, lowercased.
+  vfile="$PR_ROOT/$(tr '[:upper:]' '[:lower:]' <<<"github.com_${repo//\//_}")_${pr_url##*/}_${pr_head:0:12}/verdict.json"
+  [[ -f $vfile ]] || { log "review: no verdict.json for ${pr_head:0:12}"; return 1; }
+  if ! action=$(jq -er --arg h "$pr_head" 'select(.head == $h and .stale == false) | .action' "$vfile"); then
+    log "review: verdict for $(jq -r .head "$vfile") (stale: $(jq -r .stale "$vfile")) is not the live head ${pr_head:0:12}; not trusted"
+    return 1
+  fi
+}
+decide() {
+  case $action in
+    Merge) finish ready "pr-review: Merge. No human review needed; merging stays yours." ;;
+    Review) finish review "pr-review asks for a human review; its comment on the PR names the decision." ;;
+    Wait) finish needs-human "pr-review: Wait. A proof is missing (pending CI or incomplete verification); its comment on the PR names it." ;;
+    # Boarded up until the fix loop (plan step 4) replaces this arm with a fix session.
+    "Fix first") finish needs-human "pr-review: Fix first. The fix loop is not implemented yet, so these issues wait for a person:
+$(jq -r '.issues[]? | "- [\(.risk)] \(.where): \(.title)"' "$vfile")" ;;
+    *) log "review: unknown action '$action'; not trusted" ;;
+  esac
+}
+
+## Stages: one attempt each.
+fill() { # $1 template in references/, with the job's facts in place of {{...}}
+  local t; t=$(<"$REF/$1")
+  t=${t//'{{JOB}}'/"$J"}; t=${t//'{{BRANCH}}'/"$branch"}; t=${t//'{{BASE}}'/"$base"}
+  t=${t//'{{ISSUE}}'/"$issue"}; t=${t//'{{WHY}}'/"$why"}
+  printf '%s\n' "$t"
+}
+build() {
+  local sid mode prompt
+  sid=$(cat "$J/session")
+  echo building > "$J/state"
+  # The transcript exists once the session has started: create it the first time, resume it after.
+  if compgen -G "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/*/$sid.jsonl" >/dev/null; then
+    mode=(--resume "$sid"); prompt=$(fill resume.md)
+  else
+    mode=(--session-id "$sid"); prompt="/pstack:poteto-mode $(fill kickoff.md)"
+  fi
+  credentials
+  log "build: claude ${mode[0]} $sid at $(git -C "$J/clone" rev-parse --short HEAD), credentials: $cred"
+  echo "=== $(date '+%F %T') ${mode[0]}" >> "$J/claude.log"
+  (cd "$J/clone" && PR_REVIEW_HOOK_OFF=1 CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 with_timeout "$BUILD_TIMEOUT" \
+    env "${cred_env[@]}" claude -p "${mode[@]}" --permission-mode auto --add-dir "$J" \
+      --strict-mcp-config --mcp-config '{"mcpServers":{}}' \
+      --disallowedTools "Bash(gh pr merge *)" "Bash(git push --force*)" "Bash(git push -f*)" \
+                        "Bash(git push * --force*)" "Bash(git push * -f*)" "Bash(git push * +*)" \
+      -- "$prompt" </dev/null >> "$J/claude.log" 2>&1)
+  log "build: exit $?"
+}
+review() {
+  echo reviewing > "$J/state"
+  log "review: $pr_url at ${pr_head:0:12}"
+  # --force: a finished run that left no trusted verdict must run again; run.sh leaves a live run alone either way.
+  with_timeout "$REVIEW_TIMEOUT" "$REVIEW" --force "$pr_url" </dev/null >> "$J/review.log" 2>&1
+  log "review: run.sh exit $? (not used to decide)"
+}
+progress() { git -C "$J/clone" rev-parse HEAD; cksum 2>/dev/null < "$J/decisions.md"; }
+
+## The one resume rule, for every stage.
+drive() {
+  local deadline=$((SECONDS + DEADLINE)) ran=0 stuck=0 nap=$BACKOFF stage before t0
+  while :; do
+    [[ -f $J/blocked ]] && finish needs-human "The builder stopped for a person: $(head -c 2000 "$J/blocked")"
+    accepted
+    case $? in
+      0) if verdict; then decide; fi; stage=review why="pr-review left no trusted verdict for the PR head ${pr_head:0:12}" ;;
+      1) stage=build ;;
+      *) stage="" ;;
+    esac
+    (( SECONDS < deadline )) || finish needs-human "Deadline: no accepted, reviewed PR within ${DEADLINE}s. Last: ${why:-see attempts.log}"
+    (( ran < MAX_ATTEMPTS )) || finish needs-human "$MAX_ATTEMPTS attempts ran without an accepted, reviewed PR. Last: ${why:-see attempts.log}"
+    if [[ -n $stage ]]; then
+      before=$(progress); t0=$SECONDS
+      $stage
+      if (( SECONDS - t0 < MIN_RUN )); then
+        log "$stage: exited after $((SECONDS - t0))s, so it could not run; backing off"
+      else
+        ran=$((ran + 1)) nap=$BACKOFF
+        if [[ $(progress) != "$before" ]]; then stuck=0
+        elif (( ++stuck >= 2 )); then
+          finish needs-human "No progress: two attempts in a row changed neither the clone HEAD nor the decision log. Last: ${why:-see attempts.log}"
+        fi
+      fi
+    fi
+    sleep "$nap"; nap=$((nap * 2 > BACKOFF_MAX ? BACKOFF_MAX : nap * 2))
+  done
+}
+
+cmd_run() {
+  load "$1"
+  if is_end "$(cat "$J/state")"; then echo "job $id already ended: $(cat "$J/state")" >&2; exit 0; fi
+  claim
+  { read -r repo; read -r clone_url; read -r base; read -r branch; read -r issue; } \
+    < <(jq -r '.repo, .clone_url, .base, .branch, .issue' "$J/job.json") || die "job.json is unreadable"
+  [[ -d $J/clone/.git ]] || die "the job clone $J/clone is missing"
+  log "driver $$ started: deadline ${DEADLINE}s, at most $MAX_ATTEMPTS attempts"
+  drive
+}
+
+cmd_start() {
+  load "$1"
+  if is_end "$(cat "$J/state")"; then echo "job $id already ended: $(cat "$J/state")" >&2; exit 0; fi
+  refuse_if_running
+  # caffeinate -i: this Mac idle-sleeps after a minute even on AC.
+  nohup caffeinate -i "$HERE/job.sh" run "$id" </dev/null >> "$J/driver.log" 2>&1 &
+  echo "started $id (pid $!). Log: $J/attempts.log. Check: $HERE/job.sh status $id"
+}
+
+cmd_status() {
+  local d st dirs
+  if (( $# )); then load "$1"; dirs=("$J"); else dirs=("$ROOT"/*); fi
+  for d in "${dirs[@]}"; do
+    [[ -f $d/state ]] || continue
+    st=$(cat "$d/state")
+    if alive "$d"; then echo "${d##*/}  $st (driver pid $(head -n 1 "$d/proc"))"; else echo "${d##*/}  $st"; fi
+    echo "  last: $(tail -n 1 "$d/attempts.log" 2>/dev/null)"
+    if is_end "$st"; then echo "  result: $d/result.md"
+    elif ! alive "$d"; then echo "  resume: $HERE/job.sh resume ${d##*/}"; fi
+  done
+}
+
+## new: the job dir, its own clone, and preflight. Hard checks refuse the job; notes only inform.
+ok() { log "ok    $*"; }
+bad() { log "FAIL  $*"; failures=$((failures + 1)); }
+note() { log "note  $*"; }
+usage() { sed -n '4,8p' "$0" >&2; exit 2; }
+cmd_new() {
+  (( $# >= 3 )) || usage
+  local src=$1 spec=$2 check=$3 allow_unprotected=0 url perm rc title
+  shift 3
+  while (( $# )); do
+    case $1 in
+      --issue) issue=${2:-}; shift 2 || usage ;;
+      --allow-unprotected) allow_unprotected=1; shift ;;
+      *) usage ;;
+    esac
+  done
+  [[ -f $spec ]] || { echo "no spec file: $spec" >&2; exit 1; }
+  [[ -f $check && -x $check ]] || { echo "check must be an executable file: $check" >&2; exit 1; }
+  url=$src
+  if [[ -d $src ]]; then url=$(git -C "$src" remote get-url origin) || { echo "$src has no origin remote" >&2; exit 1; }; fi
+  repo=$(sed -nE 's#^(https://github\.com/|git@github\.com:|ssh://git@github\.com/)([^/]+/[^/]+)$#\2#p' <<<"${url%/}")
+  repo=${repo%.git}
+  [[ -n $repo ]] || { echo "not a GitHub repo: $url" >&2; exit 1; }
+  # GitHub issues only for now. A Linear issue would be accepted here and commented on through its API in finish().
+  [[ -z $issue || $issue =~ ^https://github\.com/[^/]+/[^/]+/issues/[0-9]+$ ]] \
+    || { echo "--issue must be a GitHub issue URL; Linear issues are not supported yet" >&2; exit 1; }
+
+  id=${repo#*/}-$(date +%Y%m%d-%H%M)-$(printf %04x $RANDOM) J=$ROOT/$id
+  branch=night-shift/$id clone_url=https://github.com/$repo.git
+  mkdir -p "$ROOT" && mkdir "$J" || exit 1
+  cp "$spec" "$J/spec.md" && cp "$check" "$J/check.sh" && chmod a-w "$J/spec.md" "$J/check.sh" || exit 1
+  uuidgen | tr '[:upper:]' '[:lower:]' > "$J/session"
+  log "new job $id for $repo"
+
+  if read -r base perm < <(gh repo view "$repo" --json defaultBranchRef,viewerPermission \
+                             -q '"\(.defaultBranchRef.name) \(.viewerPermission)"') && [[ -n $base ]]; then
+    case $perm in ADMIN|MAINTAIN|WRITE) ok "push rights on $repo ($perm)" ;; *) bad "no push rights on $repo ($perm)" ;; esac
+    if [[ $(gh api "repos/$repo/branches/$base" -q .protected 2>/dev/null) == true ]]; then ok "$base is protected"
+    elif (( allow_unprotected )); then note "$base is NOT protected (allowed by --allow-unprotected)"
+    else bad "$base is not protected: protect it or pass --allow-unprotected"; fi
+  else
+    bad "gh cannot read $repo"; base=""
+  fi
+  if [[ -n $base ]] && fresh_clone --branch "$base" "$clone_url" "$J/clone"; then
+    git -C "$J/clone" checkout -q -b "$branch"
+    git -C "$J/clone" config credential.helper ''
+    git -C "$J/clone" config --add credential.helper '!gh auth git-credential'
+    with_timeout "$CHECK_TIMEOUT" "$J/check.sh" "$J/clone" </dev/null > "$J/baseline.log" 2>&1; rc=$?
+    if (( rc == 0 )); then bad "check.sh passes at $base, so it cannot tell done from not done"
+    else ok "check.sh is red at $base (exit $rc). Confirm it fails for the right reason ($J/baseline.log):"
+      tail -n 40 "$J/baseline.log" | sed 's/^/    | /' >&2
+    fi
+  else
+    bad "cannot clone $clone_url at ${base:-its default branch}"
+  fi
+  if pmset -g batt 2>/dev/null | grep -q "AC Power"; then ok "on AC power"; else bad "on battery: plug in for the night"; fi
+  if ioreg -r -k AppleClamshellState -d 1 2>/dev/null | grep -q '"AppleClamshellState" = Yes'; then
+    bad "the lid is closed: caffeinate -i does not cover a closed lid"
+  else ok "lid open: keep it open overnight"; fi
+  credentials; ok "build credentials: $cred"
+  compgen -G "$HOME/.claude/plugins/cache/*/cursor-team-kit" >/dev/null \
+    || note "cursor-team-kit is not installed: the build will skip /deslop and the comment pass"
+  command -v codex >/dev/null || note "codex is not installed: the build has no cross-vendor seat"
+
+  if (( failures )); then echo refused > "$J/state"; log "refused: $failures hard check(s) failed"; exit 1; fi
+  if [[ -z $issue ]]; then
+    title=$(grep -m 1 -v '^[[:space:]]*$' "$J/spec.md" | sed -E 's/^#+[[:space:]]*//')
+    issue=$(gh issue create -R "$repo" --title "$title" --body-file "$J/spec.md" | tail -n 1)
+    [[ $issue == https://github.com/*/issues/* ]] \
+      || { echo refused > "$J/state"; log "refused: could not open the spec issue"; exit 1; }
+    log "opened spec issue $issue"
+  fi
+  jq -n --arg repo "$repo" --arg clone_url "$clone_url" --arg base "$base" --arg branch "$branch" \
+    --arg issue "$issue" --arg credentials "$cred" \
+    '{repo:$repo, clone_url:$clone_url, base:$base, branch:$branch, issue:$issue, credentials:$credentials}' > "$J/job.json"
+  echo new > "$J/state"
+  echo "$id"
+}
+
+case ${1:-} in
+  new) shift; cmd_new "$@" ;;
+  start|resume) cmd_start "${2:?usage: job.sh $1 <job>}" ;;
+  run) cmd_run "${2:?usage: job.sh run <job>}" ;;
+  status) cmd_status ${2:+"$2"} ;;
+  *) usage ;;
+esac
