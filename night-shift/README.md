@@ -15,7 +15,7 @@ Three skills share one set of verdict rules:
 ```mermaid
 flowchart TD
     subgraph evening["Evening: you are here"]
-        A["/night-submit<br/>spec.md + check.sh"] --> B{"Preflight<br/>check red at base?<br/>push rights, AC power, lid"}
+        A["/night-submit<br/>spec.md + check.sh"] --> B{"Preflight<br/>check red at base?<br/>push rights, power, lid"}
         B -- "a hard check fails" --> R(["refused"])
         B -- passes --> C["job.sh start<br/>detached under caffeinate"]
     end
@@ -43,7 +43,7 @@ The driver ([job.sh](./skills/night-submit/scripts/job.sh)) holds no memory of w
 ## Why it is built this way
 
 - **The check is what done means.** The builder saying "done" counts for nothing. The driver runs `check.sh` on a fresh clone of the PR head. Preflight refuses a check that already passes at base, because that check cannot tell done from not done.
-- **The spec lives in a GitHub issue.** pr-review reads the PR body and the issues it links. Linking the spec issue is how the reviewer sees your requirements instead of the builder's summary of them. A night that produced no PR reports there too.
+- **The spec lives in a GitHub issue.** pr-review reads the PR body and the issues it links. Linking the spec issue is how the reviewer sees your requirements instead of the builder's summary of them. The driver adds the check to the issue, so the reviewer can run it. A night that produced no PR reports there too.
 - **The builder is pstack, not a new loop.** The build session is `/pstack:poteto-mode` with a short [kickoff](./skills/night-submit/references/kickoff.md) that adds only what a headless run lacks: never ask, one branch and one PR, the outward actions it may take by name, and "write `blocked` and stop" for anything else.
 - **The driver is the loop.** A headless session that ends its turn exits. The driver resumes it until the PR is accepted, with one rule for every stage:
   - A bounded number of attempts and a wall-clock deadline.
@@ -94,11 +94,11 @@ job.sh status [job]                             # morning
 job.sh resume <job>                             # after a reboot
 ```
 
-A job lives in `~/.cache/night-shift/<job>/`. `result.md` has the outcome, `attempts.log` every step, `decisions.md` the builder's choices.
+A job lives in `~/.cache/night-shift/<job>/`. `result.md` has the outcome, the PR's failing checks and the builder's decisions; `attempts.log` every step, `decisions.md` the builder's choices.
 
 | End state | Meaning |
 |---|---|
-| `ready` | Check passes and the review says Merge. Merging stays yours |
+| `ready` | Check passes and the review says Merge. Merging stays yours. A check the review judged unrelated can still be red: `result.md` lists it |
 | `review` | Check passes and the review asks for a human look at a named decision |
 | `needs-human` | Blocked, out of attempts or time, or the review found something to fix |
 | `failed` | The job directory itself is broken |
@@ -109,11 +109,11 @@ Measured so far:
 
 - Headless poteto-mode built a real change end to end on a rehearsal remote: 4 commits, check green on a fresh clone, 21 minutes, including one kill and resume.
 - The driver's rules pass 30 stub tests: `bash tests/job_test.sh`.
-- Preflight ran against real GitHub and refused a job on battery power.
+- One real job ran end to end on battery: build 7 min, check green on a fresh clone of the PR head, real pr-review verdict Merge read from `verdict.json`, end state `ready`, 15 minutes in all, one build attempt, one review.
+- Preflight ran against real GitHub and refused a job on battery power (the rule then; a battery above half now passes).
 
 Not yet done:
 
-- No job has run through a real `gh pr create` and a real review yet. `verdict.json` is written by the review skill and has not been produced by a real run.
 - The fix loop. A "Fix first" verdict ends in `needs-human` today.
 - Linear issues as the spec. GitHub issues only.
 - A usage-limit exit, the codex seat under headless, and a full-night run are untested.

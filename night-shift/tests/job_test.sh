@@ -27,7 +27,8 @@ echo "gh $*" >> "$STUB/calls"
 case "$1 $2" in
   "repo view") echo "main WRITE" ;;
   "api "*) echo true ;;
-  "issue create") echo "https://github.com/o/r/issues/1" ;;
+  "issue create") cat > "$STUB/issue_body"; echo "https://github.com/o/r/issues/1" ;;
+  "pr checks") echo "${STUB_FAILING:-}" ;;
   "issue view") cat "$STUB"/comments/* 2>/dev/null ;;
   "issue comment") cat > "$STUB/comments/$(ls "$STUB/comments" | wc -l | tr -d ' ')" ;;
   "pr list")
@@ -90,11 +91,36 @@ expect "one review of the PR" [ "$(calls "review https://github.com/o/r/pull/")"
 expect "result.md names the PR" grep -q "PR: https://github.com/o/r/pull/" "$J/result.md"
 expect "one comment on the spec issue" [ "$(comments)" = 1 ]
 
+echo "== power: a battery above half is enough"
+batt() { printf '#!/bin/sh\nprintf "Now drawing from '\''Battery Power'\''\\n -InternalBattery-0\\t%s%%%%; discharging\\n"\n' "$1" > "$STUB/bin/pmset"; }
+keep=$id
+batt 51; new_job; expect "51% on battery passes preflight" [ "$(state)" = new ]
+batt 50; new_job; expect "50% on battery is refused" grep -q "on battery at 50%" "$(ls -dt "$NIGHT_SHIFT_HOME"/*/ | head -n 1)attempts.log"
+printf '#!/bin/sh\necho "Now drawing from '\''AC Power'\''"\n' > "$STUB/bin/pmset"
+id=$keep J=$NIGHT_SHIFT_HOME/$id
+
+expect "the spec issue carries the check, so the reviewer can run it" grep -qF 'test -f "$1/done.txt"' "$STUB/issue_body"
+expect "result.md has no failing-checks line when none fail" [ "$(grep -c "Failing checks" "$J/result.md")" = 0 ]
+
 echo "== rerunning run on a finished job"
 snap() { { cat "$J/state" "$J/result.md" "$J/attempts.log" "$STUB/calls"; ls "$STUB/comments"; } | cksum; }
 before=$(snap)
 STUB_CLAUDE=pass run
 expect "changes nothing" [ "$(snap)" = "$before" ]
+
+echo "== the morning summary shows what a green verdict can hide"
+new_job
+printf 'ts\tdecision\nnow\tids must be strings, numbers now rejected\n' > "$J/decisions.md"
+STUB_CLAUDE=pass STUB_FAILING=links run
+expect "state is ready" [ "$(state)" = ready ]
+expect "result.md names the failing check" grep -q "Failing checks on the PR: links" "$J/result.md"
+expect "result.md carries the builder's decisions" grep -q "numbers now rejected" "$J/result.md"
+expect "so does the comment on the spec issue" grep -lq "numbers now rejected" "$STUB"/comments/*
+
+echo "== an owner's own spec issue gets the check as a comment"
+n=$(ls "$STUB/comments" | wc -l | tr -d ' ')
+"$JOB" new https://github.com/o/r "$STUB/spec.md" "$STUB/check.sh" --issue https://github.com/o/r/issues/7 >/dev/null 2>>"$STUB/out.log"
+expect "the check is posted on it" grep -qF 'test -f "$1/done.txt"' "$STUB/comments/$n"
 
 echo "== blocked builder: needs-human"
 new_job

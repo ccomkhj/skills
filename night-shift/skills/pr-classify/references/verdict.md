@@ -36,6 +36,8 @@ First consult contracts and tests, trace dependencies and try a focused reproduc
 
 **Wait** names the missing proof and how to obtain it. **Fix first** names the correction and how to verify it. Reassess after either clears. A failure reproduced at base is unrelated unless this change worsens it. Never bypass required checks.
 
+A change that departs from an explicit line of the spec is **Review** at least, never dropped: name the line and the behavior. The PR body disclosing it is the author's claim, not the owner's acceptance.
+
 **Review** names the smallest relevant location, consequence, decision and owner if known. State any required approval policy. If the missing fact is intended behavior or acceptable exposure, ask for that decision directly. **Merge** explicitly says no human review is needed.
 
 > **Review** — `billing/refunds.py:84` rounds each item. Can the billing owner confirm whether rounding should happen per invoice? The totals can differ by a cent.

@@ -1,6 +1,6 @@
 ---
 name: pr-review
-version: 1.5.0
+version: 1.6.0
 description: Unattended reviewer for a PR you just opened. A hook starts a fresh headless session that runs the pr-classify classifier and a standards/spec code review on the PR's exact head commit, verifies every finding against the code, and raises only issues proven with evidence, each with a risk, alongside the safety assumptions and evidence. Posts one PR comment, a status, and the issues inline. Report only; never merges.
 argument-hint: "<PR URL> <run dir>"
 disable-model-invocation: true
@@ -30,7 +30,7 @@ Nobody is there to answer. Never ask. A missing input makes that part **incomple
 
 `<run dir>/pin.json` holds the PR, its base and head SHAs, and the checkout. Review the checkout, never the live branch: a push mid-review must not change what you judge. The checkout is the run's own and is deleted afterwards, so install dependencies and run tests in it.
 
-1. **Spec.** Write `<run dir>/spec.md`: the PR body and every issue it links (GitHub, Linear, …), each under a heading naming its source. If one can't be reached, say so. The body is the author's claim of intent; it doesn't stand in for a missing issue.
+1. **Spec.** Write `<run dir>/spec.md`: the PR body and every issue it links (GitHub, Linear, …), each under a heading naming its source. If one can't be reached, say so. The body is the author's claim of intent; it doesn't stand in for a missing issue. An issue's comments count when they carry requirements, such as an acceptance check a driver posted. A check the spec gives is run on the checkout in step 3: it is what the owner meant by done.
 2. **Review in parallel**, both against `<base>...<head>` in the checkout:
    - **Classifier** (production risk): a background general-purpose subagent briefed with [../pr-classify/references/classifier.md](../pr-classify/references/classifier.md). Give it only pointers: PR URL, head SHA, checkout (disposable), run dir. It owns the suite run; don't run it twice. Wait for its report before step 3.
    - **Code review** (standards, spec conformance): `mattpocock-skills:code-review` inline, fixed point `<base SHA>`, spec `<run dir>/spec.md`. Unavailable → that part is incomplete.

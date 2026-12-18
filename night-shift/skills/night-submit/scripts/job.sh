@@ -28,6 +28,7 @@ BACKOFF_MAX=${NIGHT_SHIFT_BACKOFF_MAX:-1800}
 BUILD_TIMEOUT=${NIGHT_SHIFT_BUILD_TIMEOUT:-10800}
 REVIEW_TIMEOUT=${NIGHT_SHIFT_REVIEW_TIMEOUT:-7200}
 CHECK_TIMEOUT=${NIGHT_SHIFT_CHECK_TIMEOUT:-3600}
+MIN_BATTERY=${NIGHT_SHIFT_MIN_BATTERY:-50}        # percent; on battery, preflight needs more than this
 LOCK=$ROOT/.lock                                  # held by the one live driver: one job per machine
 REF=$HERE/../references
 
@@ -104,12 +105,22 @@ load() {
 
 ## End of a job: result.md, one comment on the spec issue, then the state.
 finish() { # $1 end state, $2 why
-  local marker="<!-- night-shift:$id -->"
+  local marker="<!-- night-shift:$id -->" failing
   {
     echo "## night-shift $id: $1"; echo; echo "$2"; echo
-    if [[ -n $pr_url ]]; then echo "- PR: $pr_url"; fi
+    if [[ -n $pr_url ]]; then
+      echo "- PR: $pr_url"
+      # Asked of GitHub here, not taken from the verdict: the review lists only the checks it blames on the PR.
+      if failing=$(gh pr checks "$pr_url" --json name,bucket -q '[.[] | select(.bucket == "fail") | .name] | join(", ")' 2>/dev/null); then
+        if [[ -n $failing ]]; then echo "- Failing checks on the PR: $failing"; fi
+      else echo "- Checks: gh listed none (the PR has no checks, or gh failed)"; fi
+    fi
     echo "- Job dir: \`$J\` (log attempts.log, decision trail decisions.md)"
     echo "- Build session: \`cd $J/clone && claude --resume $(cat "$J/session")\`"
+    if [[ -s $J/decisions.md ]]; then   # the builder's choices are the owner's to accept, whatever the verdict
+      printf '\n<details><summary>What the builder decided where the spec was silent</summary>\n\n````\n'
+      head -c 6000 "$J/decisions.md"; printf '\n````\n</details>\n'
+    fi
   } > "$J/result.md"
   if gh issue view "$issue" --json comments -q '.comments[].body' 2>/dev/null | grep -qF "$marker"; then
     log "the spec issue already has this job's comment"
@@ -271,6 +282,12 @@ cmd_status() {
   done
 }
 
+# The reviewer sees the spec only through the issue, so the check that defines done has to be there too.
+check_section() {
+  printf '\n## Acceptance check\n\nDone means this script exits 0, run as `check.sh <checkout>` on a fresh clone of the PR head.\n\n````bash\n'
+  cat "$J/check.sh"; printf '````\n'
+}
+
 ## new: the job dir, its own clone, and preflight. Hard checks refuse the job; notes only inform.
 ok() { log "ok    $*"; }
 bad() { log "FAIL  $*"; failures=$((failures + 1)); }
@@ -278,7 +295,7 @@ note() { log "note  $*"; }
 usage() { sed -n '4,8p' "$0" >&2; exit 2; }
 cmd_new() {
   (( $# >= 3 )) || usage
-  local src=$1 spec=$2 check=$3 allow_unprotected=0 url perm rc title
+  local src=$1 spec=$2 check=$3 allow_unprotected=0 url perm rc title power pct
   shift 3
   while (( $# )); do
     case $1 in
@@ -326,7 +343,10 @@ cmd_new() {
   else
     bad "cannot clone $clone_url at ${base:-its default branch}"
   fi
-  if pmset -g batt 2>/dev/null | grep -q "AC Power"; then ok "on AC power"; else bad "on battery: plug in for the night"; fi
+  power=$(pmset -g batt 2>/dev/null); pct=$(grep -Eo '[0-9]+%' <<<"$power" | head -n 1); pct=${pct%\%}
+  if grep -q "AC Power" <<<"$power"; then ok "on AC power"
+  elif (( ${pct:-0} > MIN_BATTERY )); then ok "on battery at $pct% (above $MIN_BATTERY%)"
+  else bad "on battery at ${pct:-?}%: plug in, or charge above $MIN_BATTERY%"; fi
   if ioreg -r -k AppleClamshellState -d 1 2>/dev/null | grep -q '"AppleClamshellState" = Yes'; then
     bad "the lid is closed: caffeinate -i does not cover a closed lid"
   else ok "lid open: keep it open overnight"; fi
@@ -338,10 +358,14 @@ cmd_new() {
   if (( failures )); then echo refused > "$J/state"; log "refused: $failures hard check(s) failed"; exit 1; fi
   if [[ -z $issue ]]; then
     title=$(grep -m 1 -v '^[[:space:]]*$' "$J/spec.md" | sed -E 's/^#+[[:space:]]*//')
-    issue=$(gh issue create -R "$repo" --title "$title" --body-file "$J/spec.md" | tail -n 1)
+    issue=$({ cat "$J/spec.md"; check_section; } | gh issue create -R "$repo" --title "$title" --body-file - | tail -n 1)
     [[ $issue == https://github.com/*/issues/* ]] \
       || { echo refused > "$J/state"; log "refused: could not open the spec issue"; exit 1; }
     log "opened spec issue $issue"
+  elif check_section | gh issue comment "$issue" --body-file - >/dev/null; then
+    log "posted the acceptance check on $issue"
+  else
+    echo refused > "$J/state"; log "refused: could not post the acceptance check on $issue"; exit 1
   fi
   jq -n --arg repo "$repo" --arg clone_url "$clone_url" --arg base "$base" --arg branch "$branch" \
     --arg issue "$issue" --arg credentials "$cred" \

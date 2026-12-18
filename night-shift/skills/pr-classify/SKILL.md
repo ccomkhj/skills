@@ -1,6 +1,6 @@
 ---
 name: pr-classify
-version: 1.4.0
+version: 1.5.0
 description: After /pr, independently assess whether to merge, request targeted human review, wait for checks, or fix a blocker. Record the GitHub verdict and ask before merging.
 argument-hint: "[PR number or URL]"
 disable-model-invocation: true
