@@ -1,6 +1,6 @@
 ---
 name: pr-review
-version: 1.4.0
+version: 1.5.0
 description: Unattended reviewer for a PR you just opened. A hook starts a fresh headless session that runs the pr-classify classifier and a standards/spec code review on the PR's exact head commit, verifies every finding against the code, and raises only issues proven with evidence, each with a risk, alongside the safety assumptions and evidence. Posts one PR comment, a status, and the issues inline. Report only; never merges.
 argument-hint: "<PR URL> <run dir>"
 disable-model-invocation: true
@@ -15,6 +15,8 @@ The session that wrote a PR reads its diff through its own intent. `/pr-classify
 `gh pr create` in Claude Code's Bash tool → [scripts/on-pr-created.sh](scripts/on-pr-created.sh) (PostToolUse hook; install line in its header) → [scripts/run.sh](scripts/run.sh) → `claude -p "/pr-review <url> <run dir>"`.
 
 run.sh owns everything that doesn't need judgement: one run per PR head commit, waiting for CI, pinning the head in the run's own clone (never your working tree), the tool rules that keep the run report-only, and marking the run done only once the comment is on the PR.
+
+It reacts 👀 on the PR as soon as it starts, so the author knows a verdict is coming before the CI wait ends; 😕 means the run failed (reason in `~/.cache/pr-review/launch.log`).
 
 Missed by the hook (PR opened from a terminal, the web, `--web`, or output with several PR URLs) → `scripts/run.sh <url>` from any directory; `--force` reruns a finished review.
 

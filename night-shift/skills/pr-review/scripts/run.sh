@@ -6,6 +6,7 @@
 # Pre:  gh is authenticated and can read the PR's repo.
 # Post: exit 0 = done (receipt comment found on the PR) or skipped (already running/done);
 #       exit 1 = failed: state=failed, run dir and checkout kept for inspection, next call retries.
+#       The PR carries a reaction from the first moment: eyes = a verdict is coming, confused = the run failed.
 # Run dir: $PR_REVIEW_HOME (default ~/.cache/pr-review)/<host>_<owner>_<repo>_<N>_<head12>/
 #          state, proc, session, pin.json, claude.log, src/ (removed when done)
 set -euo pipefail
@@ -18,15 +19,29 @@ ROOT=${PR_REVIEW_HOME:-$HOME/.cache/pr-review}
 CI_TIMEOUT=${PR_REVIEW_CI_TIMEOUT:-1800}   # seconds to wait for pending CI before reviewing anyway
 CI_GRACE=${PR_REVIEW_CI_GRACE:-20}         # seconds for CI to register its checks on a fresh PR
 
-dir="" claimed=0
+dir="" claimed=0 slug="" number=""
 log() { echo "run.sh $(date '+%F %T') [${url}]: $*"; }
 die() { log "FAILED: $*"; exit 1; }
-trap 'rc=$?; if (( claimed )) && (( rc != 0 )); then echo failed > "$dir/state"; fi' EXIT
+# A reaction on the PR. Best effort: a missed signal never fails the run.
+react() {
+  [[ -n $slug && -n $number ]] || return 0
+  gh api --hostname "${slug%%/*}" "repos/${slug#*/}/issues/$number/reactions" -f content="$1" >/dev/null 2>&1 || true
+}
+on_exit() {
+  local rc=$?
+  (( rc != 0 )) || return 0
+  if (( claimed )); then echo failed > "$dir/state"; fi
+  react confused
+}
+trap on_exit EXIT
 
 # Canonical identity.
 read -r pr_url number base_ref < <(gh pr view "$url" --json url,number,baseRefName -q '"\(.url) \(.number) \(.baseRefName)"') \
   || die "gh can't resolve the PR"
 slug=$(sed -E 's#^https://([^/]+)/([^/]+)/([^/]+)/pull/[0-9]+$#\1/\2/\3#' <<<"$pr_url" | tr 'A-Z' 'a-z')
+
+# The author sees at once that a verdict is coming: the CI wait below can take half an hour.
+react eyes
 
 # Review finished CI, not a snapshot of it. The verdict's own status is not CI.
 sleep "$CI_GRACE"
