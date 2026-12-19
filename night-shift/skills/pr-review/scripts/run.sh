@@ -6,9 +6,11 @@
 # Pre:  gh is authenticated and can read the PR's repo.
 # Post: exit 0 = done (receipt comment found on the PR) or skipped (already running/done);
 #       exit 1 = failed: state=failed, run dir and checkout kept for inspection, next call retries.
-#       The PR carries a reaction from the first moment: eyes = a verdict is coming, confused = the run failed.
+#       The PR carries one pr-review reaction from the first moment: eyes = running, or a person still has to look
+#       (Review, Wait, stale); +1 = Merge; -1 = Fix first; confused = the run failed.
 # Run dir: $PR_REVIEW_HOME (default ~/.cache/pr-review)/<host>_<owner>_<repo>_<N>_<head12>/
 #          state, proc, session, session_started (epoch; absent if the session never started), pin.json,
+#          receipts_before (this head's verdict comments from earlier runs),
 #          claude.log, src/ (removed when done)
 set -euo pipefail
 {   # one block, so bash parses the whole run before starting it: an edit to this file cannot change a live review
@@ -24,16 +26,29 @@ CI_GRACE=${PR_REVIEW_CI_GRACE:-20}         # seconds for CI to register its chec
 dir="" claimed=0 slug="" number=""
 log() { echo "run.sh $(date '+%F %T') [${url}]: $*"; }
 die() { log "FAILED: $*"; exit 1; }
-# A reaction on the PR. Best effort: a missed signal never fails the run.
-react() {
+# Make $1 the PR's only pr-review reaction: a mark left by an earlier head must not vouch for this one.
+# Best effort: a missed signal never fails the run.
+show() {
   [[ -n $slug && -n $number ]] || return 0
-  gh api --hostname "${slug%%/*}" "repos/${slug#*/}/issues/$number/reactions" -f content="$1" >/dev/null 2>&1 || true
+  local host=${slug%%/*} api="repos/${slug#*/}/issues/$number/reactions" me id
+  gh api --hostname "$host" "$api" -f content="$1" >/dev/null 2>&1 || true
+  me=$(gh api --hostname "$host" user -q .login 2>/dev/null) || return 0
+  gh api --hostname "$host" "$api" --paginate 2>/dev/null \
+    | jq -r --arg me "$me" --arg keep "$1" \
+        '.[] | select(.user.login == $me and .content != $keep and (.content | IN("eyes", "+1", "-1", "confused"))) | .id' 2>/dev/null \
+    | while read -r id; do gh api --hostname "$host" -X DELETE "$api/$id" >/dev/null 2>&1 || true; done || true
+}
+# The reaction a recorded verdict earns. A stale verdict judged an old head, so a person still has to look.
+verdict_mark() {
+  jq -er 'if .stale then "eyes"
+          else {"Merge": "+1", "Fix first": "-1", "Review": "eyes", "Wait": "eyes"}[.action] // error("unknown action") end' \
+    "$1/verdict.json" 2>/dev/null
 }
 on_exit() {
   local rc=$?
   (( rc != 0 )) || return 0
   if (( claimed )); then echo failed > "$dir/state"; fi
-  react confused
+  show confused
 }
 trap on_exit EXIT
 
@@ -43,7 +58,7 @@ read -r pr_url number base_ref < <(gh pr view "$url" --json url,number,baseRefNa
 slug=$(sed -E 's#^https://([^/]+)/([^/]+)/([^/]+)/pull/[0-9]+$#\1/\2/\3#' <<<"$pr_url" | tr 'A-Z' 'a-z')
 
 # The author sees at once that a verdict is coming: the CI wait below can take half an hour.
-react eyes
+show eyes
 
 # Review finished CI, not a snapshot of it. The verdict's own status is not CI.
 sleep "$CI_GRACE"
@@ -74,6 +89,7 @@ if ! mkdir "$dir" 2>/dev/null; then
     log "already running (pid $opid): $dir"; exit 0
   fi
   if [[ $state == "done" && $force == 0 ]]; then
+    if mark=$(verdict_mark "$dir"); then show "$mark"; fi   # the eyes above replaced it
     log "already reviewed: $dir (rerun with --force)"; exit 0
   fi
   # Reclaiming is exclusive too, or two launchers take over one dead run. A marker a crashed reclaimer left goes stale after a minute.
@@ -100,6 +116,14 @@ jq -n --arg url "$pr_url" --arg repo "$slug" --argjson number "$number" --arg ba
   --arg base "$base" --arg head "$head" --arg checkout "$src" \
   '{url:$url, repo:$repo, number:$number, base_ref:$base_ref, base:$base, head:$head, checkout:$checkout}' > "$dir/pin.json"
 
+# This head's verdict comments on the PR, as node ids.
+receipts() {
+  gh api --hostname "${slug%%/*}" "repos/${slug#*/}/issues/$number/comments" --paginate \
+    -q ".[] | select(.body | contains(\"<!-- pr-review:$head -->\")) | .node_id"
+}
+# A rerun must publish its own receipt: the one an earlier run left proves nothing about this session.
+receipts > "$dir/receipts_before" || die "can't list the PR's comments"
+
 # Fresh headless session. Report-only is enforced here, not just asked for in the skill.
 sid=$(uuidgen | tr 'A-Z' 'a-z')
 echo "$sid" > "$dir/session"
@@ -119,11 +143,20 @@ if (cd "$src" && CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 claude -p \
 else
   rc=$?
 fi
-(( rc == 0 )) || die "claude exited $rc (see $dir/claude.log)"
 
-# Done means the receipt is on GitHub, not that the model says so.
-gh pr view "$pr_url" --json comments -q '.comments[].body' | grep -qF "<!-- pr-review:$head -->" \
-  || die "no pr-review comment for $head on the PR (see $dir/claude.log)"
+# Done means the receipt is on GitHub, not that the model says so: a clean exit without it is a failure,
+# and an error after it (the comment is published last) does not undo a published verdict.
+[[ -n $(receipts | grep -vxFf "$dir/receipts_before" || true) ]] \
+  || die "no pr-review comment for $head on the PR; claude exited $rc (see $dir/claude.log)"
+(( rc == 0 )) || log "claude exited $rc after publishing; the receipt is on the PR, so the run counts"
+mark=$(verdict_mark "$dir") || die "the comment is on the PR but $dir/verdict.json has no usable verdict"
+show "$mark"
+# One live verdict per head. The earlier one is hidden as outdated, not deleted: links to it still open. Best effort.
+while read -r id; do
+  gh api --hostname "${slug%%/*}" graphql -f id="$id" -f query='
+    mutation($id: ID!) { minimizeComment(input: {subjectId: $id, classifier: OUTDATED}) { clientMutationId } }' \
+    >/dev/null 2>&1 || log "could not hide the earlier verdict comment $id"
+done < "$dir/receipts_before"
 echo "done" > "$dir/state"
 rm -rf "$src"
 log "done: $(cat "$dir/state") — $pr_url"
