@@ -7,7 +7,7 @@ Read [verdict.md](verdict.md) first. Treat the PR's claims about impact and reve
 ## Process
 
 1. **Gather evidence.**
-   - Read the full diff, the PR body and the repo standards (AGENTS.md, CONTRIBUTING).
+   - Read the full diff, the spec and the repo standards (AGENTS.md, CONTRIBUTING). The spec is the file the caller hands over, else the PR body and the issues it links, with any comment that carries a requirement. The body alone is the author's summary. A spec source you can't reach is a verification gap.
    - Check CI, required approvals and outstanding review requests that block merging. Wait for pending checks when feasible. Apply the gate order even if checks are blocked. Ignore the `pr-classify` status: it is a previous verdict, not CI.
    - Test the critical assumptions against the evidence thresholds. Use a disposable checkout for probes.
    - No test CI ran on this head (none configured, or it skips this base) → run the full suite and typecheck at the pinned head yourself. Re-run any failure at base. Use a throwaway copy unless the checkout is already disposable.

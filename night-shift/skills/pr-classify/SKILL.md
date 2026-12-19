@@ -1,6 +1,6 @@
 ---
 name: pr-classify
-version: 1.5.0
+version: 1.6.0
 description: After /pr, independently assess whether to merge, request targeted human review, wait for checks, or fix a blocker. Record the GitHub verdict and ask before merging.
 argument-hint: "[PR number or URL]"
 disable-model-invocation: true
@@ -16,7 +16,7 @@ A fresh reviewer avoids inheriting the author's assumptions. Start a new subagen
 
 1. **Pin the target and its head SHA.** Argument, else the current branch's PR. No PR yet → the subagent classifies the branch against its base, and the merge offer includes opening the PR with the `/pr` body. The SHA is what gets judged, so it is also what the verdict is recorded on.
 2. **Dispatch** the fresh subagent and wait for its report.
-3. **Relay the verdict as returned.** You may escalate it if you know something it couldn't (e.g. a known prod incident in that area); never downgrade it, since your read is the biased one.
+3. **Relay the verdict as returned.** You may escalate it if you know something it couldn't (e.g. a known prod incident in that area); never downgrade it, since your read is the biased one. pr-review may already have judged this head with a spec and a second lens. Every open reason in its latest comment for this SHA (an issue, an assumption marked ⚠️ or ❌, a decision left to a person) carries into the gates until evidence or that person's decision clears it. The classifier's silence clears nothing: send it the reason for a targeted check.
 4. **Record the verdict** you relayed as a commit status on the pinned SHA, per [references/verdict-status.md](references/verdict-status.md).
 5. **Check the head again before acting.** If it changed, reclassify. Otherwise follow the recommendation.
 
