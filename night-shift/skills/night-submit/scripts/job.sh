@@ -10,7 +10,7 @@
 # Job dir $NIGHT_SHIFT_HOME (default ~/.cache/night-shift)/<job>/:
 #   spec.md, check.sh    read-only copies; `check.sh <checkout>` exits 0 when the spec is met
 #   job.json             repo, clone_url, base, branch, issue, credentials (at submit)
-#   session, state, proc, clone/, attempts.log, baseline.log, claude.log, review.log, result.md
+#   session, state, proc, clone/, attempts.log, baseline.log, smoke.log, claude.log, review.log, result.md
 #   accept/, accept.log, accepted (PR head the check passed at); decisions.md and blocked are the builder's
 # States: new, building, reviewing; end states ready | review | needs-human | failed; refused (preflight).
 # Every step is derived from what exists (blocked, the PR, the check, the verdict), so a crash or rerun converges.
@@ -20,35 +20,46 @@ ROOT=${NIGHT_SHIFT_HOME:-$HOME/.cache/night-shift}
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REVIEW=${NIGHT_SHIFT_REVIEW:-$HERE/../../pr-review/scripts/run.sh}   # the sibling skill in this plugin
 PR_ROOT=${PR_REVIEW_HOME:-$HOME/.cache/pr-review}
-MAX_ATTEMPTS=${NIGHT_SHIFT_MAX_ATTEMPTS:-6}       # attempts that ran, build and review together
+MAX_ATTEMPTS=${NIGHT_SHIFT_MAX_ATTEMPTS:-6}       # attempts that ran: builds, fixes and reviews together
 DEADLINE=${NIGHT_SHIFT_DEADLINE:-36000}           # seconds, per driver run
-MIN_RUN=${NIGHT_SHIFT_MIN_RUN:-60}                # a shorter attempt could not run (usage limit, auth): back off only
+MIN_RUN=${NIGHT_SHIFT_MIN_RUN:-60}                # a session shorter than this could not run (usage limit, auth): back off only
 BACKOFF=${NIGHT_SHIFT_BACKOFF:-60}                # seconds after an attempt; doubles while attempts cannot run
 BACKOFF_MAX=${NIGHT_SHIFT_BACKOFF_MAX:-1800}
 BUILD_TIMEOUT=${NIGHT_SHIFT_BUILD_TIMEOUT:-10800}
 REVIEW_TIMEOUT=${NIGHT_SHIFT_REVIEW_TIMEOUT:-7200}
 CHECK_TIMEOUT=${NIGHT_SHIFT_CHECK_TIMEOUT:-3600}
+SMOKE_TIMEOUT=${NIGHT_SHIFT_SMOKE_TIMEOUT:-180}
 MIN_BATTERY=${NIGHT_SHIFT_MIN_BATTERY:-50}        # percent; on battery, preflight needs more than this
 LOCK=$ROOT/.lock                                  # held by the one live driver: one job per machine
 REF=$HERE/../references
+CLAUDE_HOME=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
+# What the build session may do. Preflight's smoke call uses the same flags, so it proves the night's own setup.
+BUILD_FLAGS=(--permission-mode auto --strict-mcp-config --mcp-config '{"mcpServers":{}}'
+  --disallowedTools "Bash(gh pr merge *)" "Bash(git push --force*)" "Bash(git push -f*)"
+                    "Bash(git push * --force*)" "Bash(git push * -f*)" "Bash(git push * +*)")
 
-id="" J="" claimed=0 failures=0
+id="" J="" claimed=0 failures=0 deadline=0 ran_for=0
 repo="" clone_url="" base="" branch="" issue="" pr_url="" pr_head="" why="" action="" vfile="" cred="" cred_env=()
+stage="" lead=""
 
 log() { local line; line="$(date '+%F %T') $*"; echo "$line" >&2; if [[ -d $J ]]; then echo "$line" >> "$J/attempts.log"; fi; }
 is_end() { case $1 in ready|review|needs-human|failed|refused) return 0 ;; esac; return 1; }
 trap 'if (( claimed )); then rm -rf "$LOCK"; fi' EXIT
 
 # Runs "$@" in its own process group and kills the whole group after $1 seconds: claude -p has no
-# timeout of its own, and the processes its tools started must not outlive it. Exit 124 on timeout.
+# timeout of its own, and the processes its tools started must not outlive it. Exit 124 on timeout only:
+# a command something else killed exits 128 + its signal, so the log tells a crash from a timeout.
 with_timeout() {
   perl -e '
     my $t = shift; my $pid = fork // die "fork: $!";
     if (!$pid) { setpgrp; exec @ARGV or die "exec $ARGV[0]: $!\n" }
     my $late = 0;   # a command that traps TERM and exits 0 still timed out
     $SIG{ALRM} = sub { $late = 1; kill "TERM", -$pid; $SIG{ALRM} = sub { kill "KILL", -$pid }; alarm 10 };
-    alarm $t; waitpid $pid, 0; exit($late || $? & 127 ? 124 : $? >> 8)' "$@"
+    alarm $t; waitpid $pid, 0; exit($late ? 124 : $? & 127 ? 128 + ($? & 127) : $? >> 8)' "$@"
 }
+
+# $1 capped by the time left to the deadline, so no stage outlives the job. Never 0: alarm 0 means no timeout.
+within() { local left=$((deadline - SECONDS)); echo $(( left < 1 ? 1 : left < $1 ? left : $1 )); }
 
 # HTTPS with gh as the only credential helper, so GH_TOKEN, when set, decides what a push can reach.
 fresh_clone() { git -c credential.helper= -c 'credential.helper=!gh auth git-credential' clone -q "$@"; }
@@ -138,7 +149,7 @@ die() { log "driver error: $*"; finish failed "The driver stopped: $*"; }
 ## Accept: delivery (an open PR linking the spec issue) and acceptance (the check at its head) are different facts.
 reject() { why=$1; log "accept: $1"; }
 accepted() { # 0 accepted, 1 not yet (build), 2 cannot tell now (retry). Sets pr_url, pr_head.
-  local prs
+  local prs limit rc
   prs=$(gh pr list -R "$repo" --head "$branch" --state open --json url,headRefOid,body,isDraft) \
     || { log "accept: gh cannot list PRs; retrying later"; return 2; }
   pr_url=$(jq -r '.[0].url // empty' <<<"$prs"); pr_head=$(jq -r '.[0].headRefOid // empty' <<<"$prs")
@@ -152,30 +163,34 @@ accepted() { # 0 accepted, 1 not yet (build), 2 cannot tell now (retry). Sets pr
   fresh_clone --branch "$branch" "$clone_url" "$J/accept" || { log "accept: cannot clone $clone_url; retrying later"; return 2; }
   [[ $(git -C "$J/accept" rev-parse HEAD) == "$pr_head" ]] \
     || { log "accept: $branch is not at the PR head ${pr_head:0:12} yet; retrying later"; return 2; }
-  if with_timeout "$CHECK_TIMEOUT" "$J/check.sh" "$J/accept" </dev/null > "$J/accept.log" 2>&1; then
-    echo "$pr_head" > "$J/accepted"; log "accept: check passes at ${pr_head:0:12}"; return 0
-  fi
+  limit=$(within "$CHECK_TIMEOUT")
+  with_timeout "$limit" "$J/check.sh" "$J/accept" </dev/null > "$J/accept.log" 2>&1; rc=$?
+  if (( rc == 0 )); then echo "$pr_head" > "$J/accepted"; log "accept: check passes at ${pr_head:0:12}"; return 0; fi
+  if (( rc == 124 )); then reject "check.sh did not finish within ${limit}s on a fresh clone of the PR head ${pr_head:0:12}"; return 1; fi
   reject "check.sh fails on a fresh clone of the PR head ${pr_head:0:12}: $(tail -n 5 "$J/accept.log")"; return 1
 }
 
 ## Verdict: trusted only for the live head and not stale. Never run.sh's exit code, never the PR comment.
+# Run dir naming is run.sh's: <host>_<owner>_<repo>_<N>_<head12>, lowercased.
+run_dir() { echo "$PR_ROOT/$(tr '[:upper:]' '[:lower:]' <<<"github.com_${repo//\//_}")_${pr_url##*/}_${pr_head:0:12}"; }
+trusted() { jq -er --arg h "$pr_head" 'select(.head == $h and .stale == false) | .action' "$(run_dir)/verdict.json" 2>/dev/null; }
 verdict() { # sets action, vfile
-  # Run dir naming is run.sh's: <host>_<owner>_<repo>_<N>_<head12>, lowercased.
-  vfile="$PR_ROOT/$(tr '[:upper:]' '[:lower:]' <<<"github.com_${repo//\//_}")_${pr_url##*/}_${pr_head:0:12}/verdict.json"
+  vfile=$(run_dir)/verdict.json
   [[ -f $vfile ]] || { log "review: no verdict.json for ${pr_head:0:12}"; return 1; }
-  if ! action=$(jq -er --arg h "$pr_head" 'select(.head == $h and .stale == false) | .action' "$vfile"); then
-    log "review: verdict for $(jq -r .head "$vfile") (stale: $(jq -r .stale "$vfile")) is not the live head ${pr_head:0:12}; not trusted"
-    return 1
-  fi
+  action=$(trusted) && return 0
+  log "review: verdict for $(jq -r .head "$vfile") (stale: $(jq -r .stale "$vfile")) is not the live head ${pr_head:0:12}; not trusted"
+  return 1
 }
+# The next step for an accepted PR: an end state, a fix (one more build attempt, briefed from the verdict), or a review.
 decide() {
+  stage=review why="pr-review left no trusted verdict for the PR head ${pr_head:0:12}"
+  verdict || return 0
   case $action in
     Merge) finish ready "pr-review: Merge. No human review needed; merging stays yours." ;;
     Review) finish review "pr-review asks for a human review; its comment on the PR names the decision." ;;
     Wait) finish needs-human "pr-review: Wait. A proof is missing (pending CI or incomplete verification); its comment on the PR names it." ;;
-    # Boarded up until the fix loop (plan step 4) replaces this arm with a fix session.
-    "Fix first") finish needs-human "pr-review: Fix first. The fix loop is not implemented yet, so these issues wait for a person:
-$(jq -r '.issues[]? | "- [\(.risk)] \(.where): \(.title)"' "$vfile")" ;;
+    "Fix first") stage=build lead=fix.md why="pr-review: Fix first at ${pr_head:0:12}.
+$(jq -r '(.issues[]? | "- [\(.risk)] \(.where): \(.title). Evidence: \(.evidence)"), (.failed_checks[]? | "- Failed required check: \(.)")' "$vfile")" ;;
     *) log "review: unknown action '$action'; not trusted" ;;
   esac
 }
@@ -188,60 +203,66 @@ fill() { # $1 template in references/, with the job's facts in place of {{...}}
   printf '%s\n' "$t"
 }
 build() {
-  local sid mode prompt
+  local sid mode prompt t0
   sid=$(cat "$J/session")
   echo building > "$J/state"
   # The transcript exists once the session has started: create it the first time, resume it after.
-  if compgen -G "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/*/$sid.jsonl" >/dev/null; then
-    mode=(--resume "$sid"); prompt=$(fill resume.md)
+  if compgen -G "$CLAUDE_HOME/projects/*/$sid.jsonl" >/dev/null; then
+    mode=(--resume "$sid"); prompt="$(fill "$lead")"$'\n\n'"$(fill unattended.md)"
   else
     mode=(--session-id "$sid"); prompt="/pstack:poteto-mode $(fill kickoff.md)"
   fi
   credentials
   log "build: claude ${mode[0]} $sid at $(git -C "$J/clone" rev-parse --short HEAD), credentials: $cred"
   echo "=== $(date '+%F %T') ${mode[0]}" >> "$J/claude.log"
-  (cd "$J/clone" && PR_REVIEW_HOOK_OFF=1 CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 with_timeout "$BUILD_TIMEOUT" \
-    env "${cred_env[@]}" claude -p "${mode[@]}" --permission-mode auto --add-dir "$J" \
-      --strict-mcp-config --mcp-config '{"mcpServers":{}}' \
-      --disallowedTools "Bash(gh pr merge *)" "Bash(git push --force*)" "Bash(git push -f*)" \
-                        "Bash(git push * --force*)" "Bash(git push * -f*)" "Bash(git push * +*)" \
+  t0=$SECONDS
+  (cd "$J/clone" && PR_REVIEW_HOOK_OFF=1 CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 with_timeout "$(within "$BUILD_TIMEOUT")" \
+    env "${cred_env[@]}" claude -p "${mode[@]}" --add-dir "$J" "${BUILD_FLAGS[@]}" \
       -- "$prompt" </dev/null >> "$J/claude.log" 2>&1)
   log "build: exit $?"
+  ran_for=$((SECONDS - t0))
 }
 review() {
+  local t0 started
+  t0=$(date +%s)
   echo reviewing > "$J/state"
   log "review: $pr_url at ${pr_head:0:12}"
   # --force: a finished run that left no trusted verdict must run again; run.sh leaves a live run alone either way.
-  with_timeout "$REVIEW_TIMEOUT" "$REVIEW" --force "$pr_url" </dev/null >> "$J/review.log" 2>&1
+  with_timeout "$(within "$REVIEW_TIMEOUT")" "$REVIEW" --force "$pr_url" </dev/null >> "$J/review.log" 2>&1
   log "review: run.sh exit $? (not used to decide)"
+  # Only the session's own time says whether it could run: run.sh first waits for CI and clones, which can take half an hour.
+  started=$(cat "$(run_dir)/session_started" 2>/dev/null)
+  # After a killed driver its review lives on, and run.sh leaves a live run alone: say so, or the backoff reads as a failure.
+  if [[ $(cat "$(run_dir)/state" 2>/dev/null) == running ]]; then log "review: a run for ${pr_head:0:12} is already live; waiting for its verdict"; fi
+  ran_for=0; if (( ${started:-0} >= t0 )); then ran_for=$(( $(date +%s) - started )); fi
 }
-progress() { git -C "$J/clone" rev-parse HEAD; cksum 2>/dev/null < "$J/decisions.md"; }
+# A review moves neither the clone nor the decision log: its progress is a trusted verdict.
+progress() { git -C "$J/clone" rev-parse HEAD; cksum 2>/dev/null < "$J/decisions.md"; trusted; }
 
 ## The one resume rule, for every stage.
 drive() {
-  local deadline=$((SECONDS + DEADLINE)) ran=0 stuck=0 nap=$BACKOFF stage before t0
+  local ran=0 stuck=0 nap=$BACKOFF before
+  deadline=$((SECONDS + DEADLINE))
   while :; do
     [[ -f $J/blocked ]] && finish needs-human "The builder stopped for a person: $(head -c 2000 "$J/blocked")"
     accepted
     case $? in
-      0) if verdict; then decide; fi; stage=review why="pr-review left no trusted verdict for the PR head ${pr_head:0:12}" ;;
-      1) stage=build ;;
+      0) decide ;;
+      1) stage=build lead=resume.md ;;
       *) stage="" ;;
     esac
-    (( SECONDS < deadline )) || finish needs-human "Deadline: no accepted, reviewed PR within ${DEADLINE}s. Last: ${why:-see attempts.log}"
-    (( ran < MAX_ATTEMPTS )) || finish needs-human "$MAX_ATTEMPTS attempts ran without an accepted, reviewed PR. Last: ${why:-see attempts.log}"
+    (( SECONDS < deadline )) || finish needs-human "Deadline: no PR passed both the check and the review within ${DEADLINE}s. Last: ${why:-see attempts.log}"
+    (( ran < MAX_ATTEMPTS )) || finish needs-human "$MAX_ATTEMPTS attempts ran without a PR that passed both the check and the review. Last: ${why:-see attempts.log}"
     if [[ -n $stage ]]; then
-      before=$(progress); t0=$SECONDS
+      before=$(progress)
       $stage
-      # A review moves neither the clone nor the decision log: its progress is the verdict, so read it before judging.
-      if [[ $stage == review ]] && verdict; then decide; fi
-      if (( SECONDS - t0 < MIN_RUN )); then
-        log "$stage: exited after $((SECONDS - t0))s, so it could not run; backing off"
+      if (( ran_for < MIN_RUN )); then
+        log "$stage: its session ran ${ran_for}s, so it could not run; backing off"
       else
         ran=$((ran + 1)) nap=$BACKOFF
         if [[ $(progress) != "$before" ]]; then stuck=0
         elif (( ++stuck >= 2 )); then
-          finish needs-human "No progress: two attempts in a row changed neither the clone HEAD nor the decision log. Last: ${why:-see attempts.log}"
+          finish needs-human "No progress: two attempts in a row changed neither the clone HEAD, the decision log nor the verdict. Last: ${why:-see attempts.log}"
         fi
       fi
     fi
@@ -351,7 +372,18 @@ cmd_new() {
     bad "the lid is closed: caffeinate -i does not cover a closed lid"
   else ok "lid open: keep it open overnight"; fi
   credentials; ok "build credentials: $cred"
-  compgen -G "$HOME/.claude/plugins/cache/*/cursor-team-kit" >/dev/null \
+  if compgen -G "$CLAUDE_HOME/plugins/cache/*/pstack" >/dev/null; then ok "pstack is installed"
+  else bad "the pstack plugin is not installed: the build is /pstack:poteto-mode"; fi
+  if [[ -f $CLAUDE_HOME/skills/pr-review/SKILL.md ]]; then ok "/pr-review is linked"
+  else bad "no /pr-review skill in $CLAUDE_HOME/skills, so the review session could not start: run sync.sh"; fi
+  # A broken sign-in or a spent usage limit would otherwise cost the whole night in backoff.
+  if [[ -d $J/clone ]] && (cd "$J/clone" && with_timeout "$SMOKE_TIMEOUT" env "${cred_env[@]}" claude -p --no-session-persistence \
+       "${BUILD_FLAGS[@]}" -- "Reply with the one word: ok" </dev/null > "$J/smoke.log" 2>&1); then
+    ok "a headless claude session runs with the build's flags"
+  else
+    bad "a headless claude session cannot run with the build's flags: $(tail -n 3 "$J/smoke.log" 2>/dev/null)"
+  fi
+  compgen -G "$CLAUDE_HOME/plugins/cache/*/cursor-team-kit" >/dev/null \
     || note "cursor-team-kit is not installed: the build will skip /deslop and the comment pass"
   command -v codex >/dev/null || note "codex is not installed: the build has no cross-vendor seat"
 
@@ -381,3 +413,4 @@ case ${1:-} in
   status) cmd_status ${2:+"$2"} ;;
   *) usage ;;
 esac
+exit   # bash reads a script as it runs it: nothing past this line runs, so editing this file under a live driver is safe

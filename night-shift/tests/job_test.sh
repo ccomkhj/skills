@@ -7,7 +7,8 @@ set -uo pipefail
 
 JOB=$(cd "$(dirname "$0")/../skills/night-submit/scripts" && pwd)/job.sh
 STUB=$(mktemp -d); trap 'rm -rf "$STUB"' EXIT
-mkdir -p "$STUB/bin" "$STUB/home" "$STUB/prs" "$STUB/comments"
+mkdir -p "$STUB/bin" "$STUB/home/.claude/plugins/cache/m/pstack" "$STUB/home/.claude/skills/pr-review" "$STUB/prs" "$STUB/comments"
+touch "$STUB/home/.claude/skills/pr-review/SKILL.md"
 export STUB HOME=$STUB/home PATH=$STUB/bin:$PATH
 export NIGHT_SHIFT_HOME=$STUB/jobs PR_REVIEW_HOME=$STUB/reviews NIGHT_SHIFT_REVIEW=$STUB/bin/review-run
 export NIGHT_SHIFT_BACKOFF=0 NIGHT_SHIFT_BACKOFF_MAX=0 NIGHT_SHIFT_DEADLINE=30   # the deadline only guards against a hang
@@ -38,34 +39,44 @@ case "$1 $2" in
   *) echo "stub gh: unhandled: $*" >&2; exit 1 ;;
 esac
 EOF
-# STUB_CLAUDE: pass (commit, push, open a PR linking the issue) | block (write blocked) | idle (do nothing)
+# STUB_CLAUDE: pass (commit, push, open a PR linking the issue) | block (write blocked) | idle (do nothing) | die (killed).
+# STUB_RESUME overrides it for resumed sessions. No session flag is preflight's smoke call: exit STUB_SMOKE_RC.
 cat > "$STUB/bin/claude" <<'EOF'
 #!/usr/bin/env bash
+prompt=${!#} mode=""
 while (( $# )); do case $1 in --session-id|--resume) mode=$1 sid=$2 ;; esac; shift; done
+[[ -n $mode ]] || { echo "claude smoke" >> "$STUB/calls"; exit "${STUB_SMOKE_RC:-0}"; }
 job=$(basename "$(dirname "$PWD")")
 echo "claude $job $mode" >> "$STUB/calls"
+printf '%s\n' "$prompt" > "$STUB/prompt"
 transcript=$HOME/.claude/projects/stub/$sid.jsonl
-if [[ $mode == --session-id ]]; then mkdir -p "${transcript%/*}"; : > "$transcript"; else [[ -f $transcript ]] || exit 1; fi
+if [[ $mode == --session-id ]]; then mkdir -p "${transcript%/*}"; : > "$transcript"; else [[ -f $transcript ]] || exit 1; STUB_CLAUDE=${STUB_RESUME:-$STUB_CLAUDE}; fi
 sleep "${STUB_SLEEP:-0}"
 case $STUB_CLAUDE in
   pass)
-    echo "$job" > done.txt && git add done.txt && git commit -qm done && git push -q origin HEAD
+    echo "$job $RANDOM$RANDOM" > done.txt && git add done.txt && git commit -qm done && git push -q origin HEAD
     b=$(git branch --show-current)
     f=$STUB/prs/${b//\//_}.json   # a resumed session finds its PR already open
     [[ -f $f ]] || jq -n --arg url "https://github.com/o/r/pull/$(( $(ls "$STUB/prs" | wc -l) + 1 ))" --arg b "$b" --argjson draft "${STUB_DRAFT:-false}" \
       --arg body "Closes ${STUB_ISSUE:-https://github.com/o/r/issues/1}" '{url: $url, branch: $b, body: $body, isDraft: $draft}' > "$f" ;;
   block) echo "needs production credentials" > ../blocked ;;
+  die) kill -KILL $$ ;;
 esac
 EOF
-# Fake pr-review run.sh: writes verdict.json where run.sh's run dir would be. STUB_VERDICT_HEAD overrides the judged head.
+# Fake pr-review run.sh: writes verdict.json and session_started where run.sh's run dir would be.
+# STUB_VERDICT_HEAD overrides the judged head. STUB_ACTIONS is the action of each review of a PR in turn, the last one repeating.
+# The first STUB_REVIEW_FAILS reviews wait STUB_REVIEW_WAIT seconds (CI), then their session dies at once.
 cat > "$STUB/bin/review-run" <<'EOF'
 #!/usr/bin/env bash
-url=${!#}; echo "review $url" >> "$STUB/calls"
-if (( $(grep -c "review $url" "$STUB/calls") <= ${STUB_REVIEW_FAILS:-0} )); then exit 1; fi
+url=${!#}; echo "review $url" >> "$STUB/calls"; n=$(grep -c "review $url" "$STUB/calls")
 b=$(jq -r --arg u "$url" 'select(.url == $u) | .branch' "$STUB"/prs/*.json)
 head=$(git -C "$STUB/origin.git" rev-parse "refs/heads/$b")
 d=$PR_REVIEW_HOME/github.com_o_r_${url##*/}_${head:0:12}; mkdir -p "$d"
-jq -n --arg h "${STUB_VERDICT_HEAD:-$head}" '{head: $h, action: "Merge", stale: false, issues: [], failed_checks: []}' > "$d/verdict.json"
+if (( n <= ${STUB_REVIEW_FAILS:-0} )); then sleep "${STUB_REVIEW_WAIT:-0}"; date +%s > "$d/session_started"; exit 1; fi
+date +%s > "$d/session_started"
+IFS=, read -ra actions <<<"${STUB_ACTIONS:-Merge}"; (( n <= ${#actions[@]} )) || n=${#actions[@]}
+jq -n --arg h "${STUB_VERDICT_HEAD:-$head}" --arg a "${actions[n-1]}" \
+  '{head: $h, action: $a, stale: false, issues: [{risk: "high", where: "done.txt:1", title: "wrong content", evidence: "it says so"}], failed_checks: ["lint"]}' > "$d/verdict.json"
 EOF
 printf '#!/bin/sh\nexit 44\n' > "$STUB/bin/security"                       # no Keychain token
 printf '#!/bin/sh\necho "Now drawing from '\''AC Power'\''"\n' > "$STUB/bin/pmset"
@@ -90,6 +101,17 @@ expect "one build session, started fresh" [ "$(calls "claude $id --session-id")"
 expect "one review of the PR" [ "$(calls "review https://github.com/o/r/pull/")" = 1 ]
 expect "result.md names the PR" grep -q "PR: https://github.com/o/r/pull/" "$J/result.md"
 expect "one comment on the spec issue" [ "$(comments)" = 1 ]
+
+echo "== preflight proves the night's own setup"
+keep=$id
+refused() { ! "$JOB" new https://github.com/o/r "$STUB/spec.md" "$STUB/check.sh" >/dev/null 2>"$STUB/new.log" && grep -q "$1" "$STUB/new.log"; }
+STUB_SMOKE_RC=1 expect "a headless session that cannot run refuses the job" refused "FAIL  a headless claude session cannot run"
+mv "$STUB/home/.claude/plugins" "$STUB/home/.claude/plugins.off"
+expect "a missing pstack plugin refuses the job" refused "FAIL  the pstack plugin is not installed"
+mv "$STUB/home/.claude/plugins.off" "$STUB/home/.claude/plugins"; mv "$STUB/home/.claude/skills" "$STUB/home/.claude/skills.off"
+expect "a missing /pr-review skill refuses the job" refused "FAIL  no /pr-review skill"
+mv "$STUB/home/.claude/skills.off" "$STUB/home/.claude/skills"
+id=$keep J=$NIGHT_SHIFT_HOME/$id
 
 echo "== power: a battery above half is enough"
 batt() { printf '#!/bin/sh\nprintf "Now drawing from '\''Battery Power'\''\\n -InternalBattery-0\\t%s%%%%; discharging\\n"\n' "$1" > "$STUB/bin/pmset"; }
@@ -159,6 +181,51 @@ chmod u+w "$J/check.sh"; cp "$STUB/slow.sh" "$J/check.sh"
 STUB_CLAUDE=pass NIGHT_SHIFT_CHECK_TIMEOUT=1 NIGHT_SHIFT_MIN_RUN=0 run
 expect "state is needs-human" [ "$(state)" = needs-human ]
 expect "no review ran" [ "$(calls review)" = 0 ]
+
+echo "== a review whose session cannot run, after a long CI wait, only backs off"
+new_job
+STUB_CLAUDE=pass STUB_REVIEW_FAILS=3 STUB_REVIEW_WAIT=3 NIGHT_SHIFT_MIN_RUN=2 run
+expect "state is ready" [ "$(state)" = ready ]
+expect "the fourth review gave the verdict" [ "$(calls review)" = 4 ]
+expect "the log says the review could not run" grep -q "review: its session ran .* could not run" "$J/attempts.log"
+
+echo "== fix loop: Fix first, then Merge"
+new_job
+STUB_CLAUDE=pass STUB_ACTIONS="Fix first,Merge" NIGHT_SHIFT_MIN_RUN=0 run
+expect "state is ready" [ "$(state)" = ready ]
+expect "the build session was resumed once, for the fix" [ "$(calls "claude $id --resume")" = 1 ]
+expect "the fix was briefed with the review's issue" grep -q "done.txt:1: wrong content. Evidence: it says so" "$STUB/prompt"
+expect "and with its failed check" grep -q "Failed required check: lint" "$STUB/prompt"
+expect "the fix message grants nothing" grep -q "grants no permission" "$STUB/prompt"
+expect "the new head was reviewed again" [ "$(calls review)" = 2 ]
+
+echo "== fix loop: Fix first forever stops at the attempt cap"
+new_job
+STUB_CLAUDE=pass STUB_ACTIONS="Fix first" NIGHT_SHIFT_MIN_RUN=0 run
+expect "state is needs-human" [ "$(state)" = needs-human ]
+expect "three builds and three reviews ran" [ "$(calls "claude $id")" = 3 -a "$(calls review)" = 3 ]
+expect "result.md says the cap" grep -q "6 attempts ran" "$J/result.md"
+expect "and the issue still open" grep -q "wrong content" "$J/result.md"
+
+echo "== fix loop: a builder that fixes nothing"
+new_job
+STUB_CLAUDE=pass STUB_RESUME=idle STUB_ACTIONS="Fix first" NIGHT_SHIFT_MIN_RUN=0 run
+expect "state is needs-human" [ "$(state)" = needs-human ]
+expect "two idle fix sessions, no second review" [ "$(calls "claude $id --resume")" = 2 -a "$(calls review)" = 1 ]
+expect "result.md says no progress" grep -q "No progress" "$J/result.md"
+
+echo "== a killed build session is not logged as a timeout"
+new_job
+STUB_CLAUDE=die STUB_RESUME=pass NIGHT_SHIFT_MIN_RUN=0 run
+expect "the log shows the signal" grep -q "build: exit 137" "$J/attempts.log"
+expect "the session was resumed and the job ends ready" [ "$(calls "claude $id --resume")" = 1 -a "$(state)" = ready ]
+
+echo "== the deadline holds inside a stage"
+new_job
+t0=$SECONDS
+STUB_CLAUDE=idle STUB_SLEEP=25 NIGHT_SHIFT_DEADLINE=3 run
+expect "a build longer than the deadline is cut at it" [ $((SECONDS - t0)) -lt 15 ]
+expect "result.md says deadline" grep -q "Deadline" "$J/result.md"
 
 echo "== verdict for another head is not trusted"
 new_job

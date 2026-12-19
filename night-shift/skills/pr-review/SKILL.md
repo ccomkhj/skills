@@ -1,6 +1,6 @@
 ---
 name: pr-review
-version: 1.6.0
+version: 1.7.0
 description: Unattended reviewer for a PR you just opened. A hook starts a fresh headless session that runs the pr-classify classifier and a standards/spec code review on the PR's exact head commit, verifies every finding against the code, and raises only issues proven with evidence, each with a risk, alongside the safety assumptions and evidence. Posts one PR comment, a status, and the issues inline. Report only; never merges.
 argument-hint: "<PR URL> <run dir>"
 disable-model-invocation: true

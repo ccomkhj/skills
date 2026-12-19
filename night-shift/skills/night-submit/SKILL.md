@@ -1,6 +1,6 @@
 ---
 name: night-submit
-version: 0.2.0
+version: 0.3.0
 description: Submit an overnight coding job. Agree a fixed spec and an executable check with the owner, preflight them, then detach an unattended headless poteto-mode build that opens one PR, proves it against the check, and gets an independent pr-review verdict by morning.
 argument-hint: "<repo dir or GitHub URL> [what to build]"
 disable-model-invocation: true

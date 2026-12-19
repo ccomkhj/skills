@@ -15,7 +15,7 @@ Three skills share one set of verdict rules:
 ```mermaid
 flowchart TD
     subgraph evening["Evening: you are here"]
-        A["/night-submit<br/>spec.md + check.sh"] --> B{"Preflight<br/>check red at base?<br/>push rights, power, lid"}
+        A["/night-submit<br/>spec.md + check.sh"] --> B{"Preflight<br/>check red at base?<br/>push rights, power, lid,<br/>a headless session runs"}
         B -- "a hard check fails" --> R(["refused"])
         B -- passes --> C["job.sh start<br/>detached under caffeinate"]
     end
@@ -31,7 +31,9 @@ flowchart TD
 
     G -- Merge --> H(["ready"])
     G -- Review --> I(["review"])
-    G -- "Wait / Fix first" --> J(["needs-human"])
+    G -- "Fix first" --> X["Fix session<br/>the build session, resumed<br/>with the review's issues"]
+    X -- "session ends" --> D
+    G -- Wait --> J(["needs-human"])
     E -- "builder writes blocked" --> J
     D -. "no progress twice,<br/>attempt cap, or deadline" .-> J
 
@@ -48,9 +50,12 @@ The driver ([job.sh](./skills/night-submit/scripts/job.sh)) holds no memory of w
 - **The driver is the loop.** A headless session that ends its turn exits. The driver resumes it until the PR is accepted, with one rule for every stage:
   - A bounded number of attempts and a wall-clock deadline.
   - Two attempts in a row that change neither the clone nor the decision log end the job.
-  - An attempt that exits within a minute could not run (a usage limit, expired sign-in), so it only backs off. This is how a usage limit is survived without parsing its message.
+  - A session that ends within a minute could not run (a usage limit, expired sign-in), so it only backs off. This is how a usage limit is survived without parsing its message. The session is timed, not the stage: a review first waits for CI, which would hide a session that died at once.
+  - No stage outlives the deadline: each timeout is capped by the time left.
+- **A fix is one more build attempt.** On "Fix first" the driver resumes the build session with the review's issues and failed checks ([fix.md](./skills/night-submit/references/fix.md)). The new head goes through the same check and a fresh review, under the same attempt cap, so there is no second loop to get wrong.
+- **Preflight runs one tiny headless session with the build's flags.** A broken sign-in or a spent limit is then a refusal in the evening instead of a night of backoff.
 - **The review never saw the build.** It runs in its own session and its own clone, on the pinned head. The driver trusts only `verdict.json` for the live head. It never decides from an exit code or from the PR comment, which anyone can post.
-- **The resume message grants nothing.** The driver cannot tell a safety pause from an ordinary stop, so it never answers yes.
+- **A resume or fix message grants nothing.** The driver cannot tell a safety pause from an ordinary stop, so it never answers yes.
 
 ## What the builder can reach
 
@@ -100,7 +105,7 @@ A job lives in `~/.cache/night-shift/<job>/`. `result.md` has the outcome, the P
 |---|---|
 | `ready` | Check passes and the review says Merge. Merging stays yours. A check the review judged unrelated can still be red: `result.md` lists it |
 | `review` | Check passes and the review asks for a human look at a named decision |
-| `needs-human` | Blocked, out of attempts or time, or the review found something to fix |
+| `needs-human` | Blocked, out of attempts or time (the review's open issues are listed), or the review says Wait |
 | `failed` | The job directory itself is broken |
 
 ## Status
@@ -108,13 +113,15 @@ A job lives in `~/.cache/night-shift/<job>/`. `result.md` has the outcome, the P
 Measured so far:
 
 - Headless poteto-mode built a real change end to end on a rehearsal remote: 4 commits, check green on a fresh clone, 21 minutes, including one kill and resume.
-- The driver's rules pass 30 stub tests: `bash tests/job_test.sh`.
+- The driver's rules pass 68 stub tests, the fix loop and a review that cannot run among them: `bash tests/job_test.sh </dev/null`.
+- One real feature job (two recipe keys, +802 lines, 7 files) ran in 47 minutes and ended `review`: build 21 min in two attempts, check green on a fresh clone, review 17 min. The build session was killed mid-work and resumed by the driver; the driver was killed mid-review and `job.sh resume` waited for the orphaned review instead of starting a second one. One comment on the spec issue.
 - One real job ran end to end on battery: build 7 min, check green on a fresh clone of the PR head, real pr-review verdict Merge read from `verdict.json`, end state `ready`, 15 minutes in all, one build attempt, one review.
 - Preflight ran against real GitHub and refused a job on battery power (the rule then; a battery above half now passes).
 
 Not yet done:
 
-- The fix loop. A "Fix first" verdict ends in `needs-human` today.
+- The fix loop on a real PR. Only stubs have driven it: the real job's verdict was Review.
+- A job of several hours. The largest real job took 47 minutes.
 - Linear issues as the spec. GitHub issues only.
-- A usage-limit exit, the codex seat under headless, and a full-night run are untested.
+- A real usage-limit exit, the codex seat under headless, and a full-night run are untested.
 - Relaunch after a reboot is manual (`job.sh resume`).

@@ -8,8 +8,10 @@
 #       exit 1 = failed: state=failed, run dir and checkout kept for inspection, next call retries.
 #       The PR carries a reaction from the first moment: eyes = a verdict is coming, confused = the run failed.
 # Run dir: $PR_REVIEW_HOME (default ~/.cache/pr-review)/<host>_<owner>_<repo>_<N>_<head12>/
-#          state, proc, session, pin.json, claude.log, src/ (removed when done)
+#          state, proc, session, session_started (epoch; absent if the session never started), pin.json,
+#          claude.log, src/ (removed when done)
 set -euo pipefail
+{   # one block, so bash parses the whole run before starting it: an edit to this file cannot change a live review
 
 force=0
 [[ ${1:-} == --force ]] && { force=1; shift; }
@@ -81,6 +83,7 @@ if ! mkdir "$dir" 2>/dev/null; then
   rm -rf "$src"
 fi
 claimed=1
+rm -f "$dir/session_started"
 echo running > "$dir/state"
 printf '%s\n%s\n' "$$" "$(proc_id $$)" > "$dir/proc"
 rmdir "$dir/reclaim" 2>/dev/null || true
@@ -101,6 +104,7 @@ jq -n --arg url "$pr_url" --arg repo "$slug" --argjson number "$number" --arg ba
 sid=$(uuidgen | tr 'A-Z' 'a-z')
 echo "$sid" > "$dir/session"
 log "reviewing $head in $dir (session $sid; open with: claude --resume $sid)"
+date +%s > "$dir/session_started"   # a caller telling "ran and failed" from "could not run" times the session, not the CI wait
 # Headless -p stops background subagents 10 min after the last turn; the classifier runs the suite and outlives that on big PRs.
 if (cd "$src" && CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 claude -p \
       --session-id "$sid" \
@@ -123,3 +127,5 @@ gh pr view "$pr_url" --json comments -q '.comments[].body' | grep -qF "<!-- pr-r
 echo "done" > "$dir/state"
 rm -rf "$src"
 log "done: $(cat "$dir/state") — $pr_url"
+exit
+}
