@@ -10,7 +10,7 @@ The comment is posted from a person's account, so its first visible line names t
 <sub>AI review agent · fresh context, only evidenced issues raised · nothing was merged</sub>
 
 ### <✅ Merge | 👀 Review | ⏳ Wait | ⛔ Fix first> · `<sha7>`
-<why this verdict, 1 sentence; for Merge with ⚠️ rows, name each accepted gap and why it doesn't block>
+<why this verdict, 1 sentence; for Merge with ☑️ or ⚠️ rows, say why each doesn't block>
 
 <only if there are follow-ups>
 **Next**
@@ -26,8 +26,8 @@ The comment is posted from a person's account, so its first visible line names t
 
 | | Must hold | Proof | Result |
 |---|---|---|---|
-| 1 | <one safety assumption per row, as its outcome for users or data, ≤ 12 words> | <read source | traced | ran code | ran app | author's run | unproven> | <✅ | ❌ | ⚠️> <≤ 10 words; a ⚠️ says what is missing> |
-| ✓ | Checks | <CI | local run | none> | <✅ | ❌ | ⚠️> <≤ 10 words> |
+| 1 | <one safety assumption per row, as its outcome for users or data, ≤ 12 words> | <read source | traced | ran code | ran app | unproven> | <✅ | ☑️ | 🙋 | ⚠️ | ❌> <≤ 10 words; ☑️ names whose evidence, 🙋 the decision, ⚠️ what is missing> |
+| ✓ | Checks | <CI | local run | none> | <✅ | ⚠️ | ❌> <≤ 10 words> |
 
 | | Risk | Where | Issue |
 |---|---|---|---|
@@ -54,8 +54,14 @@ The comment is posted from a person's account, so its first visible line names t
 </details>
 ```
 
-- Proof is the evidence level of [verdict.md](../../pr-classify/references/verdict.md) in plain words (E1 read source, E2 traced, E3 ran code, E4 ran app): the author may not know the levels. **author's run** is evidence the PR author reports and the reviewer did not reproduce: it can't hide behind a level the reviewer didn't reach.
-- ✅ holds, ❌ disproven, ⚠️ holds with a gap or unproven. A ⚠️ under ✅ Merge without a reason in the verdict line reads as a contradiction, so the verdict line carries it.
+- Proof is the evidence level of [verdict.md](../../pr-classify/references/verdict.md) in plain words (E1 read source, E2 traced, E3 ran code, E4 ran app): the author may not know the levels. Proof says only what the reviewer itself did.
+- Result marks, so a good sign never reads as a warning:
+  - ✅ holds, proven by the reviewer.
+  - ☑️ holds on the author's evidence, not reproduced. Name it ("author's prod run"); a pending re-check goes in Next.
+  - 🙋 holds, but a person must decide (scope, intent, accepted exposure). It gates the verdict as **Review** per verdict.md, unless the owner's decision is on record: then cite it and use ✅.
+  - ⚠️ proof missing or partial: a real gap.
+  - ❌ disproven.
+- A ☑️ or ⚠️ under ✅ Merge without a reason in the verdict line reads as a contradiction, so the verdict line carries it.
 - Rows say outcomes, not code: someone who hasn't read the diff must follow the table. Code names, counts and paths go in Evidence.
 - Next is a checklist so follow-ups aren't lost in the verdict sentence. Omit it when there are none.
 - Lens = classifier, standards or spec: it shows the author which kind of reading caught the problem.

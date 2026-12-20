@@ -25,7 +25,7 @@ Submit a job in the evening; by morning one PR exists, built unattended by pstac
 | Skill | Version | Description |
 |-------|---------|-------------|
 | [night-submit](./night-shift/skills/night-submit) | 0.1.0 | Agree a fixed spec and an executable check, preflight them, and detach the overnight build. `/night-submit <repo>` |
-| [pr-review](./night-shift/skills/pr-review) | 1.9.1 | A fresh headless session reviews a PR's exact head commit: the pr-classify classifier plus a standards/spec code review, every finding verified, only evidenced issues raised. One PR comment, a status, inline findings, and a `verdict.json` for drivers. Started by the job driver or by a hook on `gh pr create`. Report only |
+| [pr-review](./night-shift/skills/pr-review) | 1.9.2 | A fresh headless session reviews a PR's exact head commit: the pr-classify classifier plus a standards/spec code review, every finding verified, only evidenced issues raised. One PR comment, a status, inline findings, and a `verdict.json` for drivers. Started by the job driver or by a hook on `gh pr create`. Report only |
 | [pr-classify](./night-shift/skills/pr-classify) | 1.6.0 | A fresh reviewer recommends merging, targeted human review, waiting for checks, or fixing a blocker. Records a GitHub status and asks before merging or promoting dev → main. `/pr-classify [PR]` |
 
 ### dual-haul — Claude-vs-Codex race (plugin, v1.0.0)
