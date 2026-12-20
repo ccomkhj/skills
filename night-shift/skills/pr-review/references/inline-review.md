@@ -12,7 +12,7 @@ gh api repos/<owner>/<repo>/pulls/<N>/reviews --input <run dir>/review.json
 {
   "commit_id": "<pinned head SHA>",
   "event": "COMMENT",
-  "body": "🤖 My AI review agent · issues on `<sha7>`, each with its evidence. The verdict is in the pr-review comment on this PR.",
+  "body": "🐦 HJ-Bot Review · issues on `<sha7>`, each with its evidence. The verdict is in the pr-review comment on this PR.",
   "comments": [
     {
       "path": "src/server/library.ts",

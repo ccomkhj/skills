@@ -2,11 +2,12 @@
 
 Readers skim, so everything above the fold is a table: one row per claim, with how it was proven and what came out. A failed assumption is then visible without reading prose. The reasoning sits in collapsed sections for whoever wants to check it. The receipt line is what `run.sh` looks for; without it the run counts as failed. Use the full 40-character head SHA.
 
-The comment is posted from a person's account, so its first visible line says an agent wrote it: a reader must not mistake it for that person's own review. One plain line, no branding.
+The comment is posted from a person's account, so its first visible line names the bot and says it is an AI agent: a reader must not mistake it for that person's own review.
 
 ```markdown
 <!-- pr-review:<head SHA> -->
-<sub>🤖 Written by my AI review agent · fresh context, only evidenced issues raised · nothing was merged</sub>
+## 🐦 HJ-Bot Review Report
+<sub>AI review agent · fresh context, only evidenced issues raised · nothing was merged</sub>
 
 ### <✅ Merge | 👀 Review | ⏳ Wait | ⛔ Fix first> · `<sha7>`
 <why this verdict, 1 sentence; for Merge with ⚠️ rows, name each accepted gap and why it doesn't block>
