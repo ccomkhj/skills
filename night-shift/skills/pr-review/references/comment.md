@@ -1,11 +1,19 @@
 # PR comment
 
-Readers skim, so everything above the fold is a table: one row per claim, with how it was proven and what came out. A failed assumption is then visible without reading prose. The reasoning sits in collapsed sections for whoever wants to check it. The first line is the receipt `run.sh` looks for; without it the run counts as failed. Use the full 40-character head SHA.
+Readers skim, so everything above the fold is a table: one row per claim, with how it was proven and what came out. A failed assumption is then visible without reading prose. The reasoning sits in collapsed sections for whoever wants to check it. The receipt line is what `run.sh` looks for; without it the run counts as failed. Use the full 40-character head SHA.
+
+The comment is posted from a person's account, so its first visible line says an agent wrote it: a reader must not mistake it for that person's own review. One plain line, no branding.
 
 ```markdown
 <!-- pr-review:<head SHA> -->
+<sub>🤖 Written by my AI review agent · fresh context, only evidenced issues raised · nothing was merged</sub>
+
 ### <✅ Merge | 👀 Review | ⏳ Wait | ⛔ Fix first> · `<sha7>`
-<reason and specific next step per verdict.md, ≤ 2 sentences>
+<why this verdict, 1 sentence; for Merge with ⚠️ rows, name each accepted gap and why it doesn't block>
+
+<only if there are follow-ups>
+**Next**
+- [ ] <one concrete step: what to run or change, and when (before / after merge)>
 
 <stale only>
 > [!WARNING]
@@ -17,8 +25,8 @@ Readers skim, so everything above the fold is a table: one row per claim, with h
 
 | | Must hold | Proof | Result |
 |---|---|---|---|
-| 1 | <one safety assumption per row, ≤ 15 words> | <read source | traced | ran code | ran app | unproven> | <✅ | ❌ | ⚠️> <concrete result or gap, ≤ 15 words> |
-| ✓ | Checks | <CI | local run | none> | <✅ | ❌ | ⚠️> <results on this head> |
+| 1 | <one safety assumption per row, as its outcome for users or data, ≤ 12 words> | <read source | traced | ran code | ran app | author's run | unproven> | <✅ | ❌ | ⚠️> <≤ 10 words; a ⚠️ says what is missing> |
+| ✓ | Checks | <CI | local run | none> | <✅ | ❌ | ⚠️> <≤ 10 words> |
 
 | | Risk | Where | Issue |
 |---|---|---|---|
@@ -28,7 +36,7 @@ Readers skim, so everything above the fold is a table: one row per claim, with h
 
 <details><summary><b>Evidence</b></summary>
 
-**1. <assumption>**: <what was run or read, expected and actual, and any gap>
+**1. <assumption>**: <what was run or read, expected and actual, counts and code names, and any gap>
 
 **Checks**: <each check and its result; a failure also seen at base says so>
 
@@ -43,12 +51,12 @@ Readers skim, so everything above the fold is a table: one row per claim, with h
 **Evidence** (<reproduced | contradicted | traced>): <the evidence, per the verdict rules>
 
 </details>
-
-<sub>Fresh-context review by pr-review · only evidenced issues are raised · report only, nothing was merged</sub>
 ```
 
-- Proof is the evidence level of [verdict.md](../../pr-classify/references/verdict.md) in plain words (E1 read source, E2 traced, E3 ran code, E4 ran app): the author may not know the levels.
-- ✅ holds, ❌ disproven, ⚠️ holds with a gap or unproven. A ⚠️ or ❌ row names what is missing, so the next step can be read off the table.
+- Proof is the evidence level of [verdict.md](../../pr-classify/references/verdict.md) in plain words (E1 read source, E2 traced, E3 ran code, E4 ran app): the author may not know the levels. **author's run** is evidence the PR author reports and the reviewer did not reproduce: it can't hide behind a level the reviewer didn't reach.
+- ✅ holds, ❌ disproven, ⚠️ holds with a gap or unproven. A ⚠️ under ✅ Merge without a reason in the verdict line reads as a contradiction, so the verdict line carries it.
+- Rows say outcomes, not code: someone who hasn't read the diff must follow the table. Code names, counts and paths go in Evidence.
+- Next is a checklist so follow-ups aren't lost in the verdict sentence. Omit it when there are none.
 - Lens = classifier, standards or spec: it shows the author which kind of reading caught the problem.
 - Link `path:line` to the issue's inline comment when there is one (`html_url` from the posted review's comments), so the table leads straight to the code.
 - Plain sentences, no internal shorthand: the author may not know the verdict rules.

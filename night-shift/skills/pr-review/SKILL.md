@@ -1,6 +1,6 @@
 ---
 name: pr-review
-version: 1.8.1
+version: 1.9.0
 description: Unattended reviewer for a PR you just opened. A hook starts a fresh headless session that runs the pr-classify classifier and a standards/spec code review on the PR's exact head commit, verifies every finding against the code, and raises only issues proven with evidence, each with a risk, alongside the safety assumptions and evidence. Posts one PR comment, a status, and the issues inline. Report only; never merges.
 argument-hint: "<PR URL> <run dir>"
 disable-model-invocation: true
@@ -33,7 +33,7 @@ Nobody is there to answer. Never ask. A missing input makes that part **incomple
 1. **Spec.** Write `<run dir>/spec.md`: the PR body and every issue it links (GitHub, Linear, …), each under a heading naming its source. If one can't be reached, say so. The body is the author's claim of intent; it doesn't stand in for a missing issue. An issue's comments count when they carry requirements, such as an acceptance check a driver posted. A check the spec gives is run on the checkout in step 3: it is what the owner meant by done.
 2. **Review in parallel**, both against `<base>...<head>` in the checkout:
    - **Classifier** (production risk): a background general-purpose subagent briefed with [../pr-classify/references/classifier.md](../pr-classify/references/classifier.md). Give it only pointers: PR URL, head SHA, checkout (disposable), run dir, and `<run dir>/spec.md` as its spec. It owns the suite run; don't run it twice. Wait for its report before step 3.
-   - **Code review** (standards, spec conformance): `mattpocock-skills:code-review` inline, fixed point `<base SHA>`, spec `<run dir>/spec.md`. Unavailable → that part is incomplete.
+   - **Code review** (standards, spec conformance): `mattpocock-skills:code-review` inline, fixed point `<base SHA>`, spec `<run dir>/spec.md`. For Standards, check factual violations of documented repo rules and contracts; skip the smell baseline and subjective style preferences: the verifier drops judgement calls anyway, and the classifier already judges risk. Unavailable → that part is incomplete.
 3. **Verify, then decide**, per [verdict.md](../pr-classify/references/verdict.md). Both reviews over-report: smells, preferences, and bugs that sound plausible but aren't in the code. Every finding is a candidate you try to disprove in the checkout. Only a candidate proven wrong becomes an issue, with its evidence and a risk; the PR sees nothing else. Write each candidate and what became of it to `<run dir>/candidates.md`, so a bug dropped by mistake can be found when tuning. Reassess the safety assumptions against both reviews and apply the decision gates.
 4. **Record the verdict** in `<run dir>/verdict.json` per [references/verdict-json.md](references/verdict-json.md). A driver decides its next step from this file: the comment is prose for people, and the commit status can't tell Wait from Review.
 5. **Publish once**, comment last: it is the receipt, so it lands only after everything else.
