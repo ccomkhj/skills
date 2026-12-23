@@ -1,14 +1,18 @@
 # night-shift
 
-Submit a coding job in the evening. By morning there is one PR, built unattended, proven against the job's own check, with an independent review verdict on it. Nothing merges unattended.
+Submit a coding job in the evening. By morning there is one PR, built unattended, proven against the job's own check, with an independent review on it. If every claim it depends on was reproduced, the gate merges it (in a repo that opted in); otherwise it waits for you with the reasons named.
 
-Three skills share one set of verdict rules:
+Design, evidence and sources for the two-class gate: [docs/auto-merge-gate.md](./docs/auto-merge-gate.md).
+
+Three skills share one set of verdict rules ([verdict.md](./skills/pr-classify/references/verdict.md)) and one gate ([gate.sh](./skills/pr-classify/scripts/gate.sh)):
 
 | Skill | When | What it does |
 |---|---|---|
-| [night-submit](./skills/night-submit) | Evening, with you | Agree a fixed spec and an executable check, preflight them, detach the job |
-| [pr-review](./skills/pr-review) | Unattended | A fresh headless session reviews a PR's exact head commit and leaves a verdict. Started by the job driver, or by a hook on any `gh pr create` |
-| [pr-classify](./skills/pr-classify) | With you | The same classifier in your session, then asks before merging |
+| [night-submit](./skills/night-submit) | Evening, with you | Agree a fixed spec and an executable check, preflight them, detach the job. The builder is told to earn auto-merge with [evidence](./skills/pr-classify/references/evidence.md) |
+| [pr-review](./skills/pr-review) | Unattended | A fresh headless session builds the PR's ledger on its exact head: reproduces the author's evidence, adds the risks it missed, verifies every finding. Then the gate decides. Started by the job driver, or by a hook on any `gh pr create` |
+| [pr-classify](./skills/pr-classify) | With you | Reuses pr-review's ledger for the head, runs the gate, and asks you for what only you can clear |
+
+Two classes: **auto-merge** (every spec line, written rule and risk proven by the reviewer at the required level, no issue of any risk, checks green, policy allows) or **review required** (each reason says whether a commit or a person clears it).
 
 ## How a job runs
 
@@ -29,15 +33,16 @@ flowchart TD
         G -- "missing or stale" --> F
     end
 
-    G -- Merge --> H(["ready"])
-    G -- Review --> I(["review"])
-    G -- "Fix first" --> X["Fix session<br/>the build session, resumed<br/>with the review's issues"]
+    G -- yes --> Q{"gate.sh<br/>ledger + policy + checks"}
+    Q -- "auto-merge,<br/>policy merge" --> M(["merged"])
+    Q -- "auto-merge,<br/>observe mode" --> H(["ready"])
+    Q -- "review required,<br/>a commit can clear it" --> X["Fix session<br/>the build session, resumed<br/>with the reasons"]
     X -- "session ends" --> D
-    G -- Wait --> J(["needs-human"])
-    E -- "builder writes blocked" --> J
+    Q -- "review required,<br/>only a person can" --> I(["review"])
+    E -- "builder writes blocked" --> J(["needs-human"])
     D -. "no progress twice,<br/>attempt cap, or deadline" .-> J
 
-    H & I & J --> K["result.md<br/>+ one comment on the spec issue"]
+    M & H & I & J --> K["result.md<br/>+ one comment on the spec issue"]
 ```
 
 The driver ([job.sh](./skills/night-submit/scripts/job.sh)) holds no memory of what it did. Each pass it asks what exists: a `blocked` file, an open PR, a passing check, a verdict. A crash, a reboot or a rerun therefore lands in the same place.
@@ -52,7 +57,8 @@ The driver ([job.sh](./skills/night-submit/scripts/job.sh)) holds no memory of w
   - Two attempts in a row that change neither the clone nor the decision log end the job.
   - A session that ends within a minute could not run (a usage limit, expired sign-in), so it only backs off. This is how a usage limit is survived without parsing its message. The session is timed, not the stage: a review first waits for CI, which would hide a session that died at once.
   - No stage outlives the deadline: each timeout is capped by the time left.
-- **A fix is one more build attempt.** On "Fix first" the driver resumes the build session with the review's issues and failed checks ([fix.md](./skills/night-submit/references/fix.md)). The new head goes through the same check and a fresh review, under the same attempt cap, so there is no second loop to get wrong.
+- **Only a script merges.** The review session proposes a class; [gate.sh](./skills/pr-classify/scripts/gate.sh) checks the ledger, reads the repo's policy from the base branch, and merges pinned to the judged head. It can lower the review's class, never raise it.
+- **A fix is one more build attempt.** When a reason is one a commit can clear (an issue, a failing check, missing evidence), the driver resumes the build session with those reasons ([fix.md](./skills/night-submit/references/fix.md)). The new head goes through the same check and a fresh review, under the same attempt cap, so there is no second loop to get wrong.
 - **Preflight runs one tiny headless session with the build's flags.** A broken sign-in or a spent limit is then a refusal in the evening instead of a night of backoff.
 - **The review never saw the build.** It runs in its own session and its own clone, on the pinned head. The driver trusts only `verdict.json` for the live head. It never decides from an exit code or from the PR comment, which anyone can post.
 - **A resume or fix message grants nothing.** The driver cannot tell a safety pause from an ordinary stop, so it never answers yes.
@@ -103,9 +109,10 @@ A job lives in `~/.cache/night-shift/<job>/`. `result.md` has the outcome, the P
 
 | End state | Meaning |
 |---|---|
-| `ready` | Check passes and the review says Merge. Merging stays yours. A check the review judged unrelated can still be red: `result.md` lists it |
-| `review` | Check passes and the review asks for a human look at a named decision |
-| `needs-human` | Blocked, out of attempts or time (the review's open issues are listed), or the review says Wait |
+| `merged` | Auto-merge, and the repo's `.claude/auto-merge.json` says `merge`: the gate merged it, pinned to the reviewed head |
+| `ready` | Auto-merge in an observe-mode repo: everything proven, merging stays yours |
+| `review` | Check passes; what stops auto-merge needs a person (a decision, a protected path, size). `result.md` lists it |
+| `needs-human` | Blocked, or out of attempts or time with reasons a commit could have cleared still open |
 | `failed` | The job directory itself is broken |
 
 ## Status
@@ -113,7 +120,9 @@ A job lives in `~/.cache/night-shift/<job>/`. `result.md` has the outcome, the P
 Measured so far:
 
 - Headless poteto-mode built a real change end to end on a rehearsal remote: 4 commits, check green on a fresh clone, 21 minutes, including one kill and resume.
-- The driver's rules pass 68 stub tests, the fix loop and a review that cannot run among them: `bash tests/job_test.sh </dev/null`.
+- The driver's rules pass 79 stub tests, the fix loop, the merged (never rebuilt) and review end states, pending reasons judged again and a review that cannot run among them: `bash tests/job_test.sh </dev/null` (on Linux, shim `caffeinate` and `uuidgen`).
+- The gate passes 69 stub tests: every ledger shortfall, malformed ledgers, a tampered run dir, protected paths, size, policy from the live base branch, required checks that never reported, checks excused only when red at base and not required, a refused merge: `bash tests/gate_test.sh`.
+- The gate ran read-only against 8 real reviewed PRs: none would have auto-merged, against 5 old Merge verdicts ([retro](./docs/auto-merge-gate.md#retro-your-last-8-reviewed-prs-under-the-new-gate)).
 - One real feature job (two recipe keys, +802 lines, 7 files) ran in 47 minutes and ended `review`: build 21 min in two attempts, check green on a fresh clone, review 17 min. The build session was killed mid-work and resumed by the driver; the driver was killed mid-review and `job.sh resume` waited for the orphaned review instead of starting a second one. One comment on the spec issue.
 - One real job ran end to end on battery: build 7 min, check green on a fresh clone of the PR head, real pr-review verdict Merge read from `verdict.json`, end state `ready`, 15 minutes in all, one build attempt, one review.
 - Preflight ran against real GitHub and refused a job on battery power (the rule then; a battery above half now passes).
@@ -121,6 +130,7 @@ Measured so far:
 Not yet done:
 
 - The fix loop on a real PR. Only stubs have driven it: the real job's verdict was Review.
+- An unattended merge on a real repo. No repo has `.claude/auto-merge.json` yet, so every repo is in observe mode.
 - A job of several hours. The largest real job took 47 minutes.
 - Linear issues as the spec. GitHub issues only.
 - A real usage-limit exit, the codex seat under headless, and a full-night run are untested.

@@ -136,8 +136,9 @@ def ci_state(p):
 
 def verdict(p):
     d = next((c.get("description") or "" for c in checks(p) if c.get("context") == "pr-classify"), "")
-    m = re.search(r"reject|safe|review", d, re.I)
-    return m.group(0).lower() if m else None
+    # 2.x classes are "auto-merge" / "review required"; 1.x wrote "safe to merge" / "nice to review" / "reject to merge".
+    m = re.search(r"reject|safe|auto-merge|review", d, re.I)
+    return {"auto-merge": "safe"}.get(m.group(0).lower(), m.group(0).lower()) if m else None
 
 
 def ready_at(p):

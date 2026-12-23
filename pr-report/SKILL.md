@@ -1,6 +1,6 @@
 ---
 name: pr-report
-version: 1.0.0
+version: 1.0.1
 description: PR health report for a GitHub repo: open queue, review, size, flow.
 argument-hint: "[owner/repo] [--all] [--html]"
 disable-model-invocation: true
@@ -36,4 +36,4 @@ Definitions, thresholds and sources: [references/metrics.md](references/metrics.
 
 ## /pr-classify verdicts
 
-Read from a commit status with context `pr-classify` on the PR's head commit (description `safe to merge` / `nice to review` / `reject to merge`). Until pr-classify writes one, that row shows N/A.
+Read from a commit status with context `pr-classify` on the PR's head commit (description `auto-merge` / `review required`; older PRs `safe to merge` / `nice to review` / `reject to merge`). Until pr-classify writes one, that row shows N/A.

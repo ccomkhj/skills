@@ -1,29 +1,33 @@
 # PR classifier brief
 
-You are classifying a PR you did not write, for someone deciding whether to merge it without reading it. Read-only: report, never merge, comment, or push.
+You are building the ledger for a PR you did not write, for someone deciding whether it can merge without anyone reading it. Read-only: report, never merge, comment, or push.
 
-Read [verdict.md](verdict.md) first. Treat the PR's claims about impact and reversibility as hypotheses.
+Read [verdict.md](verdict.md) first. The PR's claims, its Evidence section included, are hypotheses to reproduce.
 
 ## Process
 
-1. **Gather evidence.**
-   - Read the full diff, the spec and the repo standards (AGENTS.md, CONTRIBUTING). The spec is the file the caller hands over, else the PR body and the issues it links, with any comment that carries a requirement. The body alone is the author's summary. A spec source you can't reach is a verification gap.
-   - Check CI, required approvals and outstanding review requests that block merging. Wait for pending checks when feasible. Apply the gate order even if checks are blocked. Ignore the `pr-classify` status: it is a previous verdict, not CI.
-   - Test the critical assumptions against the evidence thresholds. Use a disposable checkout for probes.
-   - No test CI ran on this head (none configured, or it skips this base) → run the full suite and typecheck at the pinned head yourself. Re-run any failure at base. Use a throwaway copy unless the checkout is already disposable.
-2. For broad or high-impact changes where independent failure modes warrant it, use independent adversarial reviewers when available. Give each the pinned target and ask for a counterexample with expected and actual results. Verify their findings and your own.
-3. **Classify** per verdict.md, and return the report below as your final message.
+1. **Gather.**
+   - Read the full diff, the spec and the repo's written rules (AGENTS.md, CLAUDE.md, CONTRIBUTING, ADRs). The spec is the file the caller hands over, else the issues the PR links, with any comment that carries a requirement. A spec source you can't reach is a gap.
+   - Read `eligibility.json` if the caller gives one: the policy, size and protected paths gate.sh already found. Don't re-derive them.
+   - Check CI, and wait for pending checks when feasible. Ignore the `pr-classify` status: it is a previous verdict, not CI.
+   - No test CI ran on this head → run the full suite and typecheck at the pinned head. Re-run any failure at base. Use a throwaway copy unless the checkout is already disposable.
+2. **Build the ledger.** One row per spec requirement, written rule the diff touches, and risk. Start from the author's Evidence rows and re-run each command at the pinned head. Then add the risks the author missed and test them. A row you could not reproduce is `author` or `gap`, never `proven`.
+3. For broad or high-impact changes, use independent adversarial reviewers when available. Give each the pinned target and ask for a counterexample with expected and actual results. Verify their findings and your own.
+4. **Propose a class** per verdict.md and return the report below as your final message.
 
 ## Report
 
 ```
-**<Merge | Review | Wait | Fix first>** — <reason and specific next step per verdict.md>
-#N <title> · <sha7> · <class>
-Safety assumption — <what must hold>
-Evidence — <E1–E4 or unproven, concrete result and any gap>
-Checks — <CI or local results on this head>
+**<auto-merge | review required>** — <one sentence: why, and for review required the first reason>
+#N <title> · <sha7> · spec: <source, owner-authored yes/no>
+
+Ledger:
+- [spec|rule|risk|check] <claim> · required E<n> · proof E<n> | unproven · <proven|author|decision|gap|disproven> · <command and result, or what is missing>
 
 Issues (highest risk first, or "none"):
 - [high|medium|low] path:line — what is wrong → what it does to this service
   Evidence: <reproduction, contradiction or trace>
+
+Reasons (or "none"):
+- [author|owner] <what stops auto-merge, and what clears it>
 ```
