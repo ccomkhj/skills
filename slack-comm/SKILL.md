@@ -1,38 +1,53 @@
 ---
 name: slack-comm
-description: Stage this session's work as a concise Slack draft: a thread reply, an IMPACT/CAUSE/FIX report, or a request to a colleague.
-argument-hint: "[slack link] [team name]"
+description: Stage this session's work as a Slack draft, in the format that fits the work (reply, request, status, PR post, or incident report).
+argument-hint: "[reply | request | status | pr | report] [slack link, channel or person]"
 disable-model-invocation: true
 ---
 
 # slack-comm
 
-Turn this session into a Slack message a busy teammate takes in at a glance. The session is the source; Slack holds what the reader already knows, so write only the **delta**. You stage a draft; the user sends it.
+Turn this session into a Slack message a busy teammate takes in at a glance.
+Each reader waits for something different: an answer, a decision, a state, a reason
+to care. So work out what they wait for first, then write only that.
 
-## Step 1 — Read both contexts
+## 1. Read what they already know
 
-- **Agent context:** what this session actually did, found, and decided, and its real deploy state. Invent nothing.
-- **Slack context:** given a link, read the thread (`slack_read_thread`) or channel: who asked what, what they proposed, what they're waiting on. No link: DM to Huijo (`slack_search_users`).
+Given a Slack link, read the thread (`slack_read_thread`) and write only what it
+doesn't say yet. Without one, the session is all you have.
 
-**Completion:** you can name the reader, what they already know, and what they're waiting for.
+## 2. Pick one format
 
-## Step 2 — Pick the shape
+| The reader waits for | Read |
+|---|---|
+| An answer, or whether an alert matters | [references/reply.md](references/reply.md) |
+| Nothing yet: you need them to do, check or decide something | [references/request.md](references/request.md) |
+| Where the work stands | [references/status.md](references/status.md) |
+| A PR to review, or what one shipped | [references/pr.md](references/pr.md) |
+| What broke, why, and whether it is fixed | [references/report.md](references/report.md) |
 
-- **Reply / request:** someone is waiting or must act. Answer their ask first.
-- **Report:** status on an incident or a ship, as IMPACT/CAUSE/FIX/STATUS.
+- A format the user names wins.
+- An incident fixed by a PR is a **report**; link the PR in it.
+- An alert that needs no more than a verdict is a **reply**, not a report.
+- Two still fit: take the one whose reader must act. Don't ask, don't mix formats.
+- Read only the chosen reference. Its example sets the length and tone.
 
-Templates, comms traps, and an example: [references/formats.md](references/formats.md).
+## 3. Write
 
-**Completion:** one shape chosen and its template read.
+- **The first line is what they wait for.** Context comes after.
+- **The session is the source.** Never invent work, numbers, PRs or job names.
+- **Merged is not live.** Verify the state before you claim it.
+- **Mark a guess:** "I expect", "I suspect".
+- No team name, date or title when replying in a thread.
+- @-mention the person who must act, except in a DM.
 
-## Step 3 — Write the delta, terse
+## 4. Stage
 
-Open with what the reader is waiting for: done, live, or what you need. Then only what differs from their picture (e.g. *Different from your proposal:*), one line per point, at most 4, then `-> *action*` for what they must do. Cut what the thread already says and mechanism detail they won't act on. Keep it true: merged ≠ live, queued ≠ lost; say what was *not* affected; mark a guess "I believe:".
-
-**Completion:** every line is the answer, a delta, or an action; a reply fits one phone screen, a report one minute.
-
-## Step 4 — Stage and report
-
-`slack_send_message_draft`, with `thread_ts` when replying in a thread; this skill only stages, never sends. On `attached_draft_exists`, tell the user to send or delete the existing draft first. Show the staged text with `channel_link`, and flag anything inferred rather than verified.
-
-**Completion:** draft staged; its text and the flags shown in chat.
+- **Draft only.** Use `slack_send_message_draft`, never `slack_send_message`. That is
+  what makes staging without approval safe. The user reviews and sends in Slack.
+- **Where:** the linked thread (`thread_ts`), else the channel or person the user
+  named, else #dev for a PR post, else a DM to Huijo.
+- The tool takes standard markdown: `**bold**`, not Slack's `*bold*`.
+- `attached_draft_exists`: ask the user to send or delete that draft first.
+- Then show the staged text with its `channel_link`, name the format you picked and
+  why in one line, and flag anything inferred rather than verified.
