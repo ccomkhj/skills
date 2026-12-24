@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# PostToolUse hook: after `gh pr create` prints exactly one PR URL, start run.sh in the background.
+# PostToolUse and PostToolUseFailure hook: after `gh pr create` prints exactly one PR URL, start run.sh in the background.
+# Both events, because the PR can exist although the command failed: `gh pr create …; gh pr checks` exits 8 while CI is pending.
 # Never blocks or fails the author's session: every path exits 0; anything worth knowing goes to systemMessage.
 #
-# Install (~/.claude/settings.json → hooks.PostToolUse):
+# Install (~/.claude/settings.json → the same entry in hooks.PostToolUse and hooks.PostToolUseFailure):
 #   { "matcher": "Bash",
 #     "hooks": [{ "type": "command", "timeout": 10,
 #                 "command": "$HOME/.claude/skills/pr-review/scripts/on-pr-created.sh" }] }
@@ -19,11 +20,16 @@ run="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/run.sh"
 log="${PR_REVIEW_HOME:-$HOME/.cache/pr-review}/launch.log"
 
 # One unambiguous PR, or none: guessing which of several URLs was just created could review the wrong PR.
-urls=$(jq -r '.tool_response.stdout // ""' <<<"$in" \
-  | grep -Eo 'https://[^[:space:]/]+/[^[:space:]/]+/[^[:space:]/]+/pull/[0-9]+' | sort -u)
+# A failed call has no stdout field: its output is the text in .error.
+out=$(jq -r '[(.tool_response | if type == "object" then .stdout else . end), .error] | map(strings) | join("\n")' <<<"$in")
+urls=$(grep -Eo 'https://[^[:space:]/]+/[^[:space:]/]+/[^[:space:]/]+/pull/[0-9]+' <<<"$out" | sort -u)
 n=$(grep -c . <<<"$urls")
+if [[ $(jq -r '.hook_event_name // ""' <<<"$in") == PostToolUseFailure ]]; then
+  # Nothing was created: gh failed before a PR, or it named the one the branch already has.
+  (( n > 0 )) && [[ $out != *"a pull request for branch"*"already exists"* ]] || exit 0
+fi
 (( n == 1 )) || say "found $n PR URLs in the output of \`gh pr create\`, so no review started. Start one by hand: $run <url>"
 
 mkdir -p "$(dirname "$log")"
 (nohup "$run" "$urls" </dev/null >>"$log" 2>&1 &)
-say "reviewing $urls in a fresh background session (waits for CI first); the verdict lands as a PR comment. Log: $log"
+say "reviewing $urls in a fresh background session (starts now, the verdict waits for CI); it lands as a PR comment. Log: $log"

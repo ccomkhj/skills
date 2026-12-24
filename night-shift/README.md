@@ -55,7 +55,7 @@ The driver ([job.sh](./skills/night-submit/scripts/job.sh)) holds no memory of w
 - **The driver is the loop.** A headless session that ends its turn exits. The driver resumes it until the PR is accepted, with one rule for every stage:
   - A bounded number of attempts and a wall-clock deadline.
   - Two attempts in a row that change neither the clone nor the decision log end the job.
-  - A session that ends within a minute could not run (a usage limit, expired sign-in), so it only backs off. This is how a usage limit is survived without parsing its message. The session is timed, not the stage: a review first waits for CI, which would hide a session that died at once.
+  - A session that ends within a minute could not run (a usage limit, expired sign-in), so it only backs off. This is how a usage limit is survived without parsing its message. The session is timed, not the stage: a review first clones the repo, which could hide a session that died at once.
   - No stage outlives the deadline: each timeout is capped by the time left.
 - **Only a script merges.** The review session proposes a class; [gate.sh](./skills/pr-classify/scripts/gate.sh) checks the ledger, reads the repo's policy from the base branch, and merges pinned to the judged head. It can lower the review's class, never raise it.
 - **A fix is one more build attempt.** When a reason is one a commit can clear (an issue, a failing check, missing evidence), the driver resumes the build session with those reasons ([fix.md](./skills/night-submit/references/fix.md)). The new head goes through the same check and a fresh review, under the same attempt cap, so there is no second loop to get wrong.
@@ -85,7 +85,7 @@ security add-generic-password -s night-shift -a <owner>/<repo> -w
 ./sync.sh    # links night-submit, pr-review and pr-classify into ~/.claude/skills
 ```
 
-The review hook goes in `~/.claude/settings.json` under `hooks.PostToolUse`. The path is the link, so it survives the skill moving inside this repo:
+The review hook goes in `~/.claude/settings.json` under both `hooks.PostToolUse` and `hooks.PostToolUseFailure`: a command that opens the PR and then fails on a later step still opened it. The path is the link, so it survives the skill moving inside this repo:
 
 ```json
 { "matcher": "Bash",

@@ -8,9 +8,12 @@
 #       exit 1 = failed: state=failed, run dir and checkout kept a week for inspection, next call retries.
 #       The PR carries one pr-review reaction from the first moment: eyes = running, or a person still has to look
 #       (review required, stale); +1 = auto-merge in an observe-mode repo; rocket = merged by the gate; confused = the run failed.
+#       The review starts at once and CI runs beside it; the session's verdict waits for ci.json. A push while CI still
+#       runs supersedes the review: it stops, and the new head is reviewed instead.
 #       After the receipt, pr-classify's gate.sh --final decides from verdict.json, records the status and merges if allowed.
 # Run dir: $PR_REVIEW_HOME (default ~/.cache/pr-review)/<host>_<owner>_<repo>_<N>_<head12>/
 #          state, proc, session, session_started (epoch; absent if the session never started), pin.json,
+#          ci.json ({settled, checks}: written when CI finished, or settled=false when the wait ran out),
 #          eligibility.json (the gate before the review), verdict.json (the session's ledger), gate.json (the gate's decision),
 #          receipts_before (this head's verdict comments from earlier runs),
 #          claude.log, src/ (the checkout). Files are the record and stay. Every directory is scratch and is removed when done:
@@ -23,11 +26,13 @@ force=0
 url=${1:?usage: run.sh [--force] <PR URL>}
 
 ROOT=${PR_REVIEW_HOME:-$HOME/.cache/pr-review}
-CI_TIMEOUT=${PR_REVIEW_CI_TIMEOUT:-1800}   # seconds to wait for pending CI before reviewing anyway
+CI_TIMEOUT=${PR_REVIEW_CI_TIMEOUT:-1800}   # seconds the verdict waits for pending CI
 CI_GRACE=${PR_REVIEW_CI_GRACE:-20}         # seconds for CI to register its checks on a fresh PR
+CI_POLL=${PR_REVIEW_CI_POLL:-30}
+self=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/$(basename "${BASH_SOURCE[0]}")
 GATE=${PR_REVIEW_GATE:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../../pr-classify/scripts/gate.sh}   # the sibling skill
 
-dir="" claimed=0 slug="" number=""
+dir="" claimed=0 slug="" number="" session_pid=""
 log() { echo "run.sh $(date '+%F %T') [${url}]: $*"; }
 die() { log "FAILED: $*"; exit 1; }
 # Make $1 the PR's only pr-review reaction: a mark left by an earlier head must not vouch for this one.
@@ -47,8 +52,16 @@ verdict_mark() {
   jq -er 'if .merged then "rocket" elif .class == "auto-merge" then "+1" elif .class == "review-required" then "eyes"
           else error("no class") end' "$1/gate.json" 2>/dev/null
 }
+# The session runs in the background, so nothing else stops it when this script ends early.
+stop_session() {
+  [[ -n $session_pid ]] || return 0
+  kill "$session_pid" 2>/dev/null || true
+  wait "$session_pid" 2>/dev/null || true
+  session_pid=""
+}
 on_exit() {
   local rc=$?
+  stop_session
   (( rc != 0 )) || return 0
   if (( claimed )); then echo failed > "$dir/state"; fi
   show confused
@@ -60,18 +73,8 @@ read -r pr_url number base_ref < <(gh pr view "$url" --json url,number,baseRefNa
   || die "gh can't resolve the PR"
 slug=$(sed -E 's#^https://([^/]+)/([^/]+)/([^/]+)/pull/[0-9]+$#\1/\2/\3#' <<<"$pr_url" | tr 'A-Z' 'a-z')
 
-# The author sees at once that a verdict is coming: the CI wait below can take half an hour.
+# The author sees at once that a verdict is coming: the review can take half an hour.
 show eyes
-
-# Review finished CI, not a snapshot of it. The verdict's own status is not CI.
-sleep "$CI_GRACE"
-deadline=$((SECONDS + CI_TIMEOUT))
-while (( SECONDS < deadline )); do
-  pending=$(gh pr checks "$pr_url" --json name,bucket \
-    -q '[.[] | select(.bucket == "pending" and .name != "pr-classify")] | length' 2>/dev/null || echo 0)
-  (( ${pending:-0} == 0 )) && break
-  sleep 30
-done
 
 read -r head base < <(gh pr view "$pr_url" --json headRefOid,baseRefOid -q '"\(.headRefOid) \(.baseRefOid)"')
 dir="$ROOT/${slug//\//_}_${number}_${head:0:12}"
@@ -104,7 +107,7 @@ fi
 claimed=1
 # A failed run nobody retried keeps its checkout; after a week nobody will inspect it.
 find "$ROOT" -mindepth 2 -maxdepth 2 -type d -mtime +7 -exec rm -rf {} + 2>/dev/null || true
-rm -f "$dir/session_started"
+rm -f "$dir/session_started" "$dir/ci.json"   # an earlier run's CI result must not release this verdict
 echo running > "$dir/state"
 printf '%s\n%s\n' "$$" "$(proc_id $$)" > "$dir/proc"
 rmdir "$dir/reclaim" 2>/dev/null || true
@@ -138,9 +141,9 @@ receipts > "$dir/receipts_before" || die "can't list the PR's comments"
 sid=$(uuidgen | tr 'A-Z' 'a-z')
 echo "$sid" > "$dir/session"
 log "reviewing $head in $dir (session $sid; open with: claude --resume $sid)"
-date +%s > "$dir/session_started"   # a caller telling "ran and failed" from "could not run" times the session, not the CI wait
+date +%s > "$dir/session_started"   # a caller telling "ran and failed" from "could not run" times the session, not the clone before it
 # Headless -p stops background subagents 10 min after the last turn; the classifier runs the suite and outlives that on big PRs.
-if (cd "$src" && CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 claude -p \
+(cd "$src" && CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 exec claude -p \
       --session-id "$sid" \
       --permission-mode auto \
       --setting-sources "${PR_REVIEW_SETTING_SOURCES:-user}" \
@@ -150,11 +153,34 @@ if (cd "$src" && CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 claude -p \
       --disallowedTools "Bash(gh pr merge *)" "Bash(gh pr create *)" "Bash(gh pr close *)" "Bash(gh pr edit *)" \
                         "Bash(gh pr review *)" "Bash(git push *)" "Bash(*gate.sh*)" "Bash(*pulls/*/merge*)" "Bash(*/statuses/*)" \
                         "Bash(*mergePullRequest*)" "Bash(*PullRequestAutoMerge*)" "Bash(*git/refs*)" "Bash(git * push*)" \
-      -- "/pr-review $pr_url $dir" </dev/null >"$dir/claude.log" 2>&1); then
-  rc=0
-else
-  rc=$?
-fi
+      -- "/pr-review $pr_url $dir" </dev/null >"$dir/claude.log" 2>&1) &
+session_pid=$!
+
+# The verdict rests on finished CI, not a snapshot of it, so the session waits for ci.json before it decides.
+# The verdict's own status is not CI. A session that died has nothing to wait for.
+settled=false checks='[]' next=$((SECONDS + CI_GRACE)) deadline=$((SECONDS + CI_GRACE + CI_TIMEOUT))
+while kill -0 "$session_pid" 2>/dev/null; do
+  if (( SECONDS >= next )); then
+    live=$(gh pr view "$pr_url" --json headRefOid -q .headRefOid 2>/dev/null || true)
+    if [[ -n $live && $live != "$head" ]]; then
+      log "the head moved to ${live:0:12} while CI ran: this review stops, the new head gets one"
+      stop_session
+      echo superseded > "$dir/state"
+      find "$dir" -mindepth 1 -maxdepth 1 -type d -exec rm -rf {} + || log "could not remove all scratch directories in $dir"
+      exec "$self" "$pr_url"
+    fi
+    checks=$(gh pr checks "$pr_url" --json name,bucket,link -q '[.[] | select(.name != "pr-classify")]' 2>/dev/null) && [[ -n $checks ]] || checks='[]'
+    if jq -e 'all(.bucket != "pending")' <<<"$checks" >/dev/null; then settled=true; break; fi
+    (( SECONDS < deadline )) || break
+    next=$((SECONDS + CI_POLL))
+  fi
+  sleep 1
+done
+jq -n --argjson settled "$settled" --argjson checks "$checks" '{settled: $settled, checks: $checks}' > "$dir/ci.json.tmp"
+mv "$dir/ci.json.tmp" "$dir/ci.json"
+rc=0
+wait "$session_pid" || rc=$?
+session_pid=""
 
 # Done means the receipt is on GitHub, not that the model says so: a clean exit without it is a failure,
 # and an error after it (the comment is published last) does not undo a published verdict.

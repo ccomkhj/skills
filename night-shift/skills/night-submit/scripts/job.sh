@@ -255,7 +255,7 @@ review() {
   # --force: a finished run that left no trusted verdict must run again; run.sh leaves a live run alone either way.
   with_timeout "$(within "$REVIEW_TIMEOUT")" "$REVIEW" --force "$pr_url" </dev/null >> "$J/review.log" 2>&1
   log "review: run.sh exit $? (not used to decide)"
-  # Only the session's own time says whether it could run: run.sh first waits for CI and clones, which can take half an hour.
+  # Only the session's own time says whether it could run: run.sh clones first, and its own time says nothing about the session.
   started=$(cat "$(run_dir)/session_started" 2>/dev/null)
   # After a killed driver its review lives on, and run.sh leaves a live run alone: say so, or the backoff reads as a failure.
   if [[ $(cat "$(run_dir)/state" 2>/dev/null) == running ]]; then log "review: a run for ${pr_head:0:12} is already live; waiting for its verdict"; fi
