@@ -5,7 +5,7 @@
 #
 # Pre:  gh is authenticated and can read the PR's repo.
 # Post: exit 0 = done (receipt comment found on the PR) or skipped (already running/done);
-#       exit 1 = failed: state=failed, run dir and checkout kept for inspection, next call retries.
+#       exit 1 = failed: state=failed, run dir and checkout kept a week for inspection, next call retries.
 #       The PR carries one pr-review reaction from the first moment: eyes = running, or a person still has to look
 #       (review required, stale); +1 = auto-merge in an observe-mode repo; rocket = merged by the gate; confused = the run failed.
 #       After the receipt, pr-classify's gate.sh --final decides from verdict.json, records the status and merges if allowed.
@@ -13,7 +13,8 @@
 #          state, proc, session, session_started (epoch; absent if the session never started), pin.json,
 #          eligibility.json (the gate before the review), verdict.json (the session's ledger), gate.json (the gate's decision),
 #          receipts_before (this head's verdict comments from earlier runs),
-#          claude.log, src/ (removed when done)
+#          claude.log, src/ (the checkout). Files are the record and stay. Every directory is scratch and is removed when done:
+#          a reviewer's own copies of the checkout run to gigabytes.
 set -euo pipefail
 {   # one block, so bash parses the whole run before starting it: an edit to this file cannot change a live review
 
@@ -101,6 +102,8 @@ if ! mkdir "$dir" 2>/dev/null; then
   rm -rf "$src"
 fi
 claimed=1
+# A failed run nobody retried keeps its checkout; after a week nobody will inspect it.
+find "$ROOT" -mindepth 2 -maxdepth 2 -type d -mtime +7 -exec rm -rf {} + 2>/dev/null || true
 rm -f "$dir/session_started"
 echo running > "$dir/state"
 printf '%s\n%s\n' "$$" "$(proc_id $$)" > "$dir/proc"
@@ -172,7 +175,7 @@ while read -r id; do
     >/dev/null 2>&1 || log "could not hide the earlier verdict comment $id"
 done < "$dir/receipts_before"
 echo "done" > "$dir/state"
-rm -rf "$src"
+find "$dir" -mindepth 1 -maxdepth 1 -type d -exec rm -rf {} + || log "could not remove all scratch directories in $dir"
 log "done: $(cat "$dir/state") — $pr_url"
 exit
 }

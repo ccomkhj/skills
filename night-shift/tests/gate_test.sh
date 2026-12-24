@@ -46,7 +46,7 @@ fixture() {
   put repos/o/r/commits/$B/status '{"statuses": []}'
   put repos/o/r/branches/main '{"protection": {"required_status_checks": {"contexts": ["test"]}}}'
   policy '{"mode": "merge"}'
-  jq -n --arg h $H '{head: $h, stale: false, class: "auto-merge", spec: {source: "issue #3", owner_authored: true},
+  jq -n --arg h $H '{head: $h, stale: false, class: "auto-merge", spec: {source: "issue #3", written_before_pr: true},
     ledger: [{kind: "spec", claim: "export writes one file per document", required: "E3", proof: "E3", result: "proven", evidence: "ran it"},
              {kind: "risk", claim: "old exports still open", required: "E3", proof: "E4", result: "proven", evidence: "ran app"}],
     issues: [], reasons: []}' > "$T/run/verdict.json"
@@ -94,8 +94,12 @@ expect "author-only evidence → review required" [ "$(cls)" = review-required ]
 expect "named in the reasons" has owner "is author"
 fixture; verdict '.ledger[1].proof = "E2"'; gate
 expect "proof below its required level → review required" has owner "needs E3 and has E2"
-fixture; verdict '.spec.owner_authored = false'; gate
-expect "a spec the owner did not write → review required" has owner "not one the owner wrote"
+fixture; verdict '.spec.written_before_pr = false'; gate
+expect "no spec from before the PR → review required" has owner "no spec was written before the PR"
+fixture; verdict '.spec = {source: "issue #3", owner_authored: true}'; gate
+expect "a ledger in the 2.0 format doesn't vouch for its spec" has owner "no spec was written before the PR"
+fixture; verdict '.follow_ups = ["run the backfill after the deploy"]'; gate
+expect "a follow-up doesn't stop a merge" [ "$(cls)" = auto-merge ]
 fixture; verdict '.ledger = [.ledger[] | select(.kind != "spec")]'; gate
 expect "no spec row → review required" has owner "no spec requirement"
 fixture; verdict '.issues = [{risk: "low", where: "a:1", title: "typo in message", evidence: "x"}]'; gate
@@ -152,6 +156,11 @@ fixture; put repos/o/r/pulls/7 "$(jq '.draft = true' "$T/api/repos_o_r_pulls_7.j
 expect "a draft → review required" has owner "draft"
 fixture; put repos/o/r/pulls/7 "$(jq '.mergeable = false' "$T/api/repos_o_r_pulls_7.json")"; gate
 expect "a conflict is the author's to fix" has author "does not merge cleanly"
+fixture; put repos/o/r/pulls/7 "$(jq '.state = "closed" | .mergeable = null' "$T/api/repos_o_r_pulls_7.json")"
+SECONDS=0; PR_GATE_MERGEABLE_WAIT="5" gate
+expect "a merged PR → review required" has owner "not open"
+expect "and is not reported as waiting for mergeability" [ "$(jq '[.reasons[] | select(.kind == "pending")] | length' "$T/run/gate.json")" = 0 ]
+expect "nor waited for" [ "$SECONDS" -lt 5 ]
 fixture; put repos/o/r/pulls/7 "$(jq '.mergeable = null' "$T/api/repos_o_r_pulls_7.json")"
 PR_GATE_MERGEABLE_WAIT="0 0" gate
 expect "mergeability still unknown after retries → review required" has owner "has not worked out yet"

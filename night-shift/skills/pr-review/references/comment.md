@@ -38,11 +38,13 @@ The comment is posted from a person's account, so its first visible line names t
 
 <details><summary><b>Evidence</b></summary>
 
-**Spec**: <source; owner-authored or the PR body only>
+**Spec**: <source; written before the PR, after it, or the PR body only>
 
 **1. <claim>**: <what was run or read, expected and actual, counts and code names, and any gap. For a row from the author's Evidence section, whether it reproduced>
 
 **Checks**: <each check and its result; a failure also seen at base says so>
+
+**Follow-ups**: <what is left after the merge or about the past, and who does it; omit if none>
 
 </details>
 
@@ -59,7 +61,7 @@ The comment is posted from a person's account, so its first visible line names t
 
 - Rows are the ledger, in its order: spec, rule, risk, then checks. Proof is the evidence level in plain words (E1 read source, E2 traced, E3 ran code, E4 ran app): the author may not know the levels. Proof says only what the reviewer itself did.
 - Result marks map to ledger results: ✅ proven, ☑️ author (holds on the author's evidence, not reproduced: name whose), 🙋 decision (name it), ⚠️ gap (name what is missing), ❌ disproven. Only ✅ counts toward auto-merge, so any other mark has a line under **To auto-merge**.
-- The **To auto-merge** list is `reasons` from verdict.json, plus the `eligibility.json` reasons (policy, protected paths, size). It is the checklist that turns this PR into an auto-merge, so a builder can work through it.
+- The **To auto-merge** list is `reasons` from verdict.json, plus the `eligibility.json` reasons (policy, protected paths, size). It is the checklist that turns this PR into an auto-merge, so a builder can work through it. A merged PR gets the note, not a list item.
 - Rows say outcomes, not code: someone who hasn't read the diff must follow the table. Code names, counts and paths go in Evidence.
 - Lens = classifier, standards or spec: it shows the author which kind of reading caught the problem.
 - Link `path:line` to the issue's inline comment when there is one (`html_url` from the posted review's comments).

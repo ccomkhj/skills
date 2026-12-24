@@ -1,6 +1,6 @@
 ---
 name: pr-classify
-version: 2.0.0
+version: 2.1.0
 description: Decide whether a PR can merge unattended. Two classes, auto-merge or review required, from a ledger of proven requirements, rules and risks plus deterministic gates (repo policy, protected paths, size, checks). Reuses pr-review's ledger for the same head instead of re-running it. Merges only through gate.sh, pinned to the judged head; otherwise names who must clear each reason.
 argument-hint: "[PR number or URL]"
 disable-model-invocation: true
