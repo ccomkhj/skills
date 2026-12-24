@@ -40,7 +40,7 @@ First match wins:
 
 - **/pr adoption**: merged PR bodies containing `## Merge Danger` and `**Door:** one-way|two-way` (the `/pr` template).
 - **One-way doors**: one-way PRs merged with neither a human review nor a `safe` verdict get flagged.
-- **/pr-classify verdicts**: commit status `pr-classify` on the PR head (`success` safe, `pending` review, `failure` reject; the class is read from the description). Open PRs with a review/reject verdict show it as their blocker. "Merged against verdict" = merged with `reject`, or with `review` and no human review.
+- **/pr-classify verdicts**: commit status `pr-classify` on the PR head (`success` auto-merge, formerly safe; `pending` review required; `failure` reject, 1.x only; the class is read from the description). Open PRs with a review/reject verdict show it as their blocker. "Merged against verdict" = merged with `reject`, or with `review` and no human review.
 - **Promotion lag**: when a `dev`/`develop` branch exists beside the default: commits on it not yet on the default branch, and the age of the oldest.
 
 ## Dropped, and why

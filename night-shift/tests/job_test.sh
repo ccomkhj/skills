@@ -33,8 +33,10 @@ case "$1 $2" in
   "issue view") cat "$STUB"/comments/* 2>/dev/null ;;
   "issue comment") cat > "$STUB/comments/$(ls "$STUB/comments" | wc -l | tr -d ' ')" ;;
   "pr list")
+    st=open; [[ $* =~ --state\ ([a-z]+) ]] && st=${BASH_REMATCH[1]}
     while [[ $1 != --head ]]; do shift; done; f=$STUB/prs/${2//\//_}.json
-    if [[ -f $f ]]; then jq -c --arg h "$(git -C "$STUB/origin.git" rev-parse "refs/heads/$2")" '[. + {headRefOid: $h}]' "$f"
+    if [[ -f $f ]]; then jq -c --arg h "$(git -C "$STUB/origin.git" rev-parse "refs/heads/$2")" --arg st "$st" \
+      'if (.merged // false) == ($st == "merged") then [. + {headRefOid: $h}] else [] end' "$f"
     else echo '[]'; fi ;;
   *) echo "stub gh: unhandled: $*" >&2; exit 1 ;;
 esac
@@ -63,8 +65,9 @@ case $STUB_CLAUDE in
   die) kill -KILL $$ ;;
 esac
 EOF
-# Fake pr-review run.sh: writes verdict.json and session_started where run.sh's run dir would be.
-# STUB_VERDICT_HEAD overrides the judged head. STUB_ACTIONS is the action of each review of a PR in turn, the last one repeating.
+# Fake pr-review run.sh: writes verdict.json, gate.json and session_started where run.sh's run dir would be.
+# STUB_VERDICT_HEAD overrides the judged head. STUB_ACTIONS is the outcome of each review of a PR in turn, the last one repeating:
+# merged (the gate merged it), auto (auto-merge, observe mode), fix (review required, a commit can clear it), review (only the owner can).
 # The first STUB_REVIEW_FAILS reviews wait STUB_REVIEW_WAIT seconds (CI), then their session dies at once.
 cat > "$STUB/bin/review-run" <<'EOF'
 #!/usr/bin/env bash
@@ -74,9 +77,19 @@ head=$(git -C "$STUB/origin.git" rev-parse "refs/heads/$b")
 d=$PR_REVIEW_HOME/github.com_o_r_${url##*/}_${head:0:12}; mkdir -p "$d"
 if (( n <= ${STUB_REVIEW_FAILS:-0} )); then sleep "${STUB_REVIEW_WAIT:-0}"; date +%s > "$d/session_started"; exit 1; fi
 date +%s > "$d/session_started"
-IFS=, read -ra actions <<<"${STUB_ACTIONS:-Merge}"; (( n <= ${#actions[@]} )) || n=${#actions[@]}
-jq -n --arg h "${STUB_VERDICT_HEAD:-$head}" --arg a "${actions[n-1]}" \
-  '{head: $h, action: $a, stale: false, issues: [{risk: "high", where: "done.txt:1", title: "wrong content", evidence: "it says so"}], failed_checks: ["lint"]}' > "$d/verdict.json"
+IFS=, read -ra actions <<<"${STUB_ACTIONS:-auto}"; (( n <= ${#actions[@]} )) || n=${#actions[@]}
+case ${actions[n-1]} in
+  merged) class=auto-merge merged=true reasons='[]' ;;
+  auto) class=auto-merge merged=false reasons='[]' ;;
+  fix) class=review-required merged=false reasons='[{"by": "author", "kind": "issue", "text": "done.txt has the wrong content"}, {"by": "owner", "kind": "decision", "text": "pick the file name"}]' ;;
+  review) class=review-required merged=false reasons='[{"by": "owner", "kind": "decision", "text": "pick the file name"}]' ;;
+  pending) class=review-required merged=false reasons='[{"by": "owner", "kind": "pending", "text": "check lint has not finished"}]' ;;
+esac
+if [[ $merged == true ]]; then jq '. + {merged: true}' "$STUB/prs/${b//\//_}.json" > "$d/pr" && mv "$d/pr" "$STUB/prs/${b//\//_}.json"; fi
+jq -n --arg h "${STUB_VERDICT_HEAD:-$head}" --arg c "$class" --argjson r "$reasons" \
+  '{head: $h, class: $c, stale: false, reasons: $r, issues: [{risk: "high", where: "done.txt:1", title: "wrong content", evidence: "it says so"}], failed_checks: ["lint"]}' > "$d/verdict.json"
+jq -n --arg h "${STUB_VERDICT_HEAD:-$head}" --arg c "$class" --argjson m "$merged" --argjson r "$reasons" \
+  '{head: $h, class: $c, mode: (if $m then "merge" else "observe" end), merged: $m, reasons: $r}' > "$d/gate.json"
 EOF
 printf '#!/bin/sh\nexit 44\n' > "$STUB/bin/security"                       # no Keychain token
 printf '#!/bin/sh\necho "Now drawing from '\''AC Power'\''"\n' > "$STUB/bin/pmset"
@@ -101,6 +114,27 @@ expect "one build session, started fresh" [ "$(calls "claude $id --session-id")"
 expect "one review of the PR" [ "$(calls "review https://github.com/o/r/pull/")" = 1 ]
 expect "result.md names the PR" grep -q "PR: https://github.com/o/r/pull/" "$J/result.md"
 expect "one comment on the spec issue" [ "$(comments)" = 1 ]
+expect "the builder was told what a PR needs to auto-merge" grep -q "## Evidence" "$STUB/prompt"
+
+echo "== the gate merged it: merged"
+new_job
+STUB_CLAUDE=pass STUB_ACTIONS=merged run
+expect "state is merged" [ "$(state)" = merged ]
+expect "result.md says the gate merged it" grep -q "The gate merged the PR" "$J/result.md"
+expect "the merged PR was never rebuilt" [ "$(calls "claude $id --resume")" = 0 -a "$(calls review)" = 1 ]
+
+echo "== only pending reasons: judged again, not ended"
+new_job
+STUB_CLAUDE=pass STUB_ACTIONS="pending,auto" NIGHT_SHIFT_MIN_RUN=0 run
+expect "state is ready" [ "$(state)" = ready ]
+expect "two reviews, no fix session" [ "$(calls review)" = 2 -a "$(calls "claude $id --resume")" = 0 ]
+
+echo "== only the owner can clear what is left: review, no fix session"
+new_job
+STUB_CLAUDE=pass STUB_ACTIONS=review NIGHT_SHIFT_MIN_RUN=0 run
+expect "state is review" [ "$(state)" = review ]
+expect "no fix session" [ "$(calls "claude $id --resume")" = 0 ]
+expect "result.md names the owner's reason" grep -q "pick the file name" "$J/result.md"
 
 echo "== preflight proves the night's own setup"
 keep=$id
@@ -189,19 +223,21 @@ expect "state is ready" [ "$(state)" = ready ]
 expect "the fourth review gave the verdict" [ "$(calls review)" = 4 ]
 expect "the log says the review could not run" grep -q "review: its session ran .* could not run" "$J/attempts.log"
 
-echo "== fix loop: Fix first, then Merge"
+echo "== fix loop: a reason a commit can clear, then auto-merge"
 new_job
-STUB_CLAUDE=pass STUB_ACTIONS="Fix first,Merge" NIGHT_SHIFT_MIN_RUN=0 run
+STUB_CLAUDE=pass STUB_ACTIONS="fix,auto" NIGHT_SHIFT_MIN_RUN=0 run
 expect "state is ready" [ "$(state)" = ready ]
 expect "the build session was resumed once, for the fix" [ "$(calls "claude $id --resume")" = 1 ]
 expect "the fix was briefed with the review's issue" grep -q "done.txt:1: wrong content. Evidence: it says so" "$STUB/prompt"
-expect "and with its failed check" grep -q "Failed required check: lint" "$STUB/prompt"
+expect "and with its failed check" grep -q "Failed check: lint" "$STUB/prompt"
+expect "and with the author's reason" grep -q "done.txt has the wrong content" "$STUB/prompt"
+expect "the owner's reason is named as not the builder's" grep -q "What only the owner can clear" "$STUB/prompt"
 expect "the fix message grants nothing" grep -q "grants no permission" "$STUB/prompt"
 expect "the new head was reviewed again" [ "$(calls review)" = 2 ]
 
-echo "== fix loop: Fix first forever stops at the attempt cap"
+echo "== fix loop: a fix forever stops at the attempt cap"
 new_job
-STUB_CLAUDE=pass STUB_ACTIONS="Fix first" NIGHT_SHIFT_MIN_RUN=0 run
+STUB_CLAUDE=pass STUB_ACTIONS=fix NIGHT_SHIFT_MIN_RUN=0 run
 expect "state is needs-human" [ "$(state)" = needs-human ]
 expect "three builds and three reviews ran" [ "$(calls "claude $id")" = 3 -a "$(calls review)" = 3 ]
 expect "result.md says the cap" grep -q "6 attempts ran" "$J/result.md"
@@ -209,7 +245,7 @@ expect "and the issue still open" grep -q "wrong content" "$J/result.md"
 
 echo "== fix loop: a builder that fixes nothing"
 new_job
-STUB_CLAUDE=pass STUB_RESUME=idle STUB_ACTIONS="Fix first" NIGHT_SHIFT_MIN_RUN=0 run
+STUB_CLAUDE=pass STUB_RESUME=idle STUB_ACTIONS=fix NIGHT_SHIFT_MIN_RUN=0 run
 expect "state is needs-human" [ "$(state)" = needs-human ]
 expect "two idle fix sessions, no second review" [ "$(calls "claude $id --resume")" = 2 -a "$(calls review)" = 1 ]
 expect "result.md says no progress" grep -q "No progress" "$J/result.md"

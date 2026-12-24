@@ -12,7 +12,7 @@
 #   job.json             repo, clone_url, base, branch, issue, credentials (at submit)
 #   session, state, proc, clone/, attempts.log, baseline.log, smoke.log, claude.log, review.log, result.md
 #   accept/, accept.log, accepted (PR head the check passed at); decisions.md and blocked are the builder's
-# States: new, building, reviewing; end states ready | review | needs-human | failed; refused (preflight).
+# States: new, building, reviewing; end states merged | ready | review | needs-human | failed; refused (preflight).
 # Every step is derived from what exists (blocked, the PR, the check, the verdict), so a crash or rerun converges.
 set -uo pipefail
 
@@ -32,18 +32,20 @@ SMOKE_TIMEOUT=${NIGHT_SHIFT_SMOKE_TIMEOUT:-180}
 MIN_BATTERY=${NIGHT_SHIFT_MIN_BATTERY:-50}        # percent; on battery, preflight needs more than this
 LOCK=$ROOT/.lock                                  # held by the one live driver: one job per machine
 REF=$HERE/../references
+EVIDENCE=$HERE/../../pr-classify/references/evidence.md   # what a PR must carry to auto-merge
 CLAUDE_HOME=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
 # What the build session may do. Preflight's smoke call uses the same flags, so it proves the night's own setup.
 BUILD_FLAGS=(--permission-mode auto --strict-mcp-config --mcp-config '{"mcpServers":{}}'
   --disallowedTools "Bash(gh pr merge *)" "Bash(git push --force*)" "Bash(git push -f*)"
-                    "Bash(git push * --force*)" "Bash(git push * -f*)" "Bash(git push * +*)")
+                    "Bash(git push * --force*)" "Bash(git push * -f*)" "Bash(git push * +*)" "Bash(*pulls/*/merge*)" "Bash(*gate.sh*)"
+                    "Bash(*mergePullRequest*)" "Bash(*PullRequestAutoMerge*)" "Bash(*git/refs*)")
 
 id="" J="" claimed=0 failures=0 deadline=0 ran_for=0
 repo="" clone_url="" base="" branch="" issue="" pr_url="" pr_head="" why="" action="" vfile="" cred="" cred_env=()
 stage="" lead=""
 
 log() { local line; line="$(date '+%F %T') $*"; echo "$line" >&2; if [[ -d $J ]]; then echo "$line" >> "$J/attempts.log"; fi; }
-is_end() { case $1 in ready|review|needs-human|failed|refused) return 0 ;; esac; return 1; }
+is_end() { case $1 in merged|ready|review|needs-human|failed|refused) return 0 ;; esac; return 1; }
 trap 'if (( claimed )); then rm -rf "$LOCK"; fi' EXIT
 
 # Runs "$@" in its own process group and kills the whole group after $1 seconds: claude -p has no
@@ -148,12 +150,19 @@ die() { log "driver error: $*"; finish failed "The driver stopped: $*"; }
 
 ## Accept: delivery (an open PR linking the spec issue) and acceptance (the check at its head) are different facts.
 reject() { why=$1; log "accept: $1"; }
-accepted() { # 0 accepted, 1 not yet (build), 2 cannot tell now (retry). Sets pr_url, pr_head.
+accepted() { # 0 accepted, 1 not yet (build), 2 cannot tell now (retry), 3 the branch's PR was merged. Sets pr_url, pr_head.
   local prs limit rc
   prs=$(gh pr list -R "$repo" --head "$branch" --state open --json url,headRefOid,body,isDraft) \
     || { log "accept: gh cannot list PRs; retrying later"; return 2; }
   pr_url=$(jq -r '.[0].url // empty' <<<"$prs"); pr_head=$(jq -r '.[0].headRefOid // empty' <<<"$prs")
-  [[ -n $pr_url ]] || { reject "no open PR for $branch"; return 1; }
+  if [[ -z $pr_url ]]; then
+    # The gate merges the PR, so an open one is gone after a merge: the job is over, never rebuilt.
+    prs=$(gh pr list -R "$repo" --head "$branch" --state merged --json url,headRefOid) \
+      || { log "accept: gh cannot list merged PRs; retrying later"; return 2; }
+    pr_url=$(jq -r '.[0].url // empty' <<<"$prs"); pr_head=$(jq -r '.[0].headRefOid // empty' <<<"$prs")
+    [[ -n $pr_url ]] && return 3
+    reject "no open PR for $branch"; return 1
+  fi
   [[ $(jq -r '.[0].isDraft // false' <<<"$prs") == false ]] || { reject "the PR is a draft; it must be ready for review"; return 1; }
   # Whole URLs, not a substring: issues/1 must not match a body that links issues/10.
   jq -e --arg i "$issue" '[.[0].body // "" | scan("https://github\\.com/[^/\\s]+/[^/\\s]+/issues/[0-9]+")] | index($i) != null' <<<"$prs" >/dev/null \
@@ -170,28 +179,43 @@ accepted() { # 0 accepted, 1 not yet (build), 2 cannot tell now (retry). Sets pr
   reject "check.sh fails on a fresh clone of the PR head ${pr_head:0:12}: $(tail -n 5 "$J/accept.log")"; return 1
 }
 
-## Verdict: trusted only for the live head and not stale. Never run.sh's exit code, never the PR comment.
-# Run dir naming is run.sh's: <host>_<owner>_<repo>_<N>_<head12>, lowercased.
+## Verdict: the gate's decision, trusted only for the live head and a review of it that is not stale.
+# Never run.sh's exit code, never the PR comment. Run dir naming is run.sh's: <host>_<owner>_<repo>_<N>_<head12>, lowercased.
 run_dir() { echo "$PR_ROOT/$(tr '[:upper:]' '[:lower:]' <<<"github.com_${repo//\//_}")_${pr_url##*/}_${pr_head:0:12}"; }
-trusted() { jq -er --arg h "$pr_head" 'select(.head == $h and .stale == false) | .action' "$(run_dir)/verdict.json" 2>/dev/null; }
-verdict() { # sets action, vfile
-  vfile=$(run_dir)/verdict.json
-  [[ -f $vfile ]] || { log "review: no verdict.json for ${pr_head:0:12}"; return 1; }
+trusted() {
+  jq -e --arg h "$pr_head" '.head == $h and .stale == false' "$(run_dir)/verdict.json" >/dev/null 2>&1 \
+    && jq -er --arg h "$pr_head" 'select(.head == $h) | .class' "$(run_dir)/gate.json" 2>/dev/null
+}
+verdict() { # sets action (the gate's class), vfile, gfile
+  vfile=$(run_dir)/verdict.json gfile=$(run_dir)/gate.json
+  [[ -f $vfile && -f $gfile ]] || { log "review: no verdict.json and gate.json for ${pr_head:0:12}"; return 1; }
   action=$(trusted) && return 0
-  log "review: verdict for $(jq -r .head "$vfile") (stale: $(jq -r .stale "$vfile")) is not the live head ${pr_head:0:12}; not trusted"
+  log "review: verdict for $(jq -r .head "$vfile") (stale: $(jq -r .stale "$vfile")), gate for $(jq -r .head "$gfile"): not the live head ${pr_head:0:12}; not trusted"
   return 1
 }
-# The next step for an accepted PR: an end state, a fix (one more build attempt, briefed from the verdict), or a review.
+# The next step for an accepted PR: an end state, a fix (one more build attempt, briefed with what a commit can clear), or a review.
 decide() {
+  local owner
   stage=review why="pr-review left no trusted verdict for the PR head ${pr_head:0:12}"
   verdict || return 0
+  owner=$(jq -r '.reasons[] | select(.by != "author") | "- \(.text)"' "$gfile")
   case $action in
-    Merge) finish ready "pr-review: Merge. No human review needed; merging stays yours." ;;
-    Review) finish review "pr-review asks for a human review; its comment on the PR names the decision." ;;
-    Wait) finish needs-human "pr-review: Wait. A proof is missing (pending CI or incomplete verification); its comment on the PR names it." ;;
-    "Fix first") stage=build lead=fix.md why="pr-review: Fix first at ${pr_head:0:12}.
-$(jq -r '(.issues[]? | "- [\(.risk)] \(.where): \(.title). Evidence: \(.evidence)"), (.failed_checks[]? | "- Failed required check: \(.)")' "$vfile")" ;;
-    *) log "review: unknown action '$action'; not trusted" ;;
+    auto-merge)
+      finish ready "Auto-merge: every claim proven and checks green. This repo's policy only observes, so merging stays yours." ;;
+    review-required)
+      if jq -e '[.reasons[] | select(.kind != "pending")] | length == 0' "$gfile" >/dev/null; then
+        # Only something that clears by itself (a running check, mergeability not computed): judge again, within the attempt cap.
+        log "review: only pending reasons at ${pr_head:0:12}; reviewing again"
+        why="the gate is waiting on: $(jq -r '[.reasons[].text] | join("; ")' "$gfile")"
+      elif jq -e '[.reasons[] | select(.by == "author")] | length > 0' "$gfile" >/dev/null; then
+        stage=build lead=fix.md why="Review required at ${pr_head:0:12}. What a commit can clear:
+$(jq -r '.reasons[] | select(.by == "author") | "- \(.text)"' "$gfile")
+$(jq -r '(.issues[]? | "- [\(.risk)] \(.where): \(.title). Evidence: \(.evidence)"), (.failed_checks[]? | "- Failed check: \(.)")' "$vfile")${owner:+
+What only the owner can clear (leave it, it is in the review comment):
+$owner}"
+      else finish review "Review required: what is left needs a person. The review comment on the PR has the detail.
+$owner"; fi ;;
+    *) log "review: unknown class '$action'; not trusted" ;;
   esac
 }
 
@@ -200,6 +224,7 @@ fill() { # $1 template in references/, with the job's facts in place of {{...}}
   local t; t=$(<"$REF/$1")
   t=${t//'{{JOB}}'/"$J"}; t=${t//'{{BRANCH}}'/"$branch"}; t=${t//'{{BASE}}'/"$base"}
   t=${t//'{{ISSUE}}'/"$issue"}; t=${t//'{{WHY}}'/"$why"}
+  if [[ $t == *'{{EVIDENCE}}'* ]]; then t=${t//'{{EVIDENCE}}'/"$(cat "$EVIDENCE")"}; fi
   printf '%s\n' "$t"
 }
 build() {
@@ -236,7 +261,7 @@ review() {
   if [[ $(cat "$(run_dir)/state" 2>/dev/null) == running ]]; then log "review: a run for ${pr_head:0:12} is already live; waiting for its verdict"; fi
   ran_for=0; if (( ${started:-0} >= t0 )); then ran_for=$(( $(date +%s) - started )); fi
 }
-# A review moves neither the clone nor the decision log: its progress is a trusted verdict.
+# A review moves neither the clone nor the decision log: its progress is a trusted decision.
 progress() { git -C "$J/clone" rev-parse HEAD; cksum 2>/dev/null < "$J/decisions.md"; trusted; }
 
 ## The one resume rule, for every stage.
@@ -249,6 +274,9 @@ drive() {
     case $? in
       0) decide ;;
       1) stage=build lead=resume.md ;;
+      3) if [[ $(jq -r --arg h "$pr_head" 'select(.head == $h) | .merged' "$(run_dir)/gate.json" 2>/dev/null) == true ]]; then
+           finish merged "The gate merged the PR at ${pr_head:0:12}: every claim proven, checks green, the repo's policy allows it."
+         else finish merged "The PR was merged at ${pr_head:0:12}, not by the gate."; fi ;;
       *) stage="" ;;
     esac
     (( SECONDS < deadline )) || finish needs-human "Deadline: no PR passed both the check and the review within ${DEADLINE}s. Last: ${why:-see attempts.log}"

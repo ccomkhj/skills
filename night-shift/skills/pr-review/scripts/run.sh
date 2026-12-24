@@ -7,9 +7,11 @@
 # Post: exit 0 = done (receipt comment found on the PR) or skipped (already running/done);
 #       exit 1 = failed: state=failed, run dir and checkout kept for inspection, next call retries.
 #       The PR carries one pr-review reaction from the first moment: eyes = running, or a person still has to look
-#       (Review, Wait, stale); +1 = Merge; -1 = Fix first; confused = the run failed.
+#       (review required, stale); +1 = auto-merge in an observe-mode repo; rocket = merged by the gate; confused = the run failed.
+#       After the receipt, pr-classify's gate.sh --final decides from verdict.json, records the status and merges if allowed.
 # Run dir: $PR_REVIEW_HOME (default ~/.cache/pr-review)/<host>_<owner>_<repo>_<N>_<head12>/
 #          state, proc, session, session_started (epoch; absent if the session never started), pin.json,
+#          eligibility.json (the gate before the review), verdict.json (the session's ledger), gate.json (the gate's decision),
 #          receipts_before (this head's verdict comments from earlier runs),
 #          claude.log, src/ (removed when done)
 set -euo pipefail
@@ -22,6 +24,7 @@ url=${1:?usage: run.sh [--force] <PR URL>}
 ROOT=${PR_REVIEW_HOME:-$HOME/.cache/pr-review}
 CI_TIMEOUT=${PR_REVIEW_CI_TIMEOUT:-1800}   # seconds to wait for pending CI before reviewing anyway
 CI_GRACE=${PR_REVIEW_CI_GRACE:-20}         # seconds for CI to register its checks on a fresh PR
+GATE=${PR_REVIEW_GATE:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../../pr-classify/scripts/gate.sh}   # the sibling skill
 
 dir="" claimed=0 slug="" number=""
 log() { echo "run.sh $(date '+%F %T') [${url}]: $*"; }
@@ -35,14 +38,13 @@ show() {
   me=$(gh api --hostname "$host" user -q .login 2>/dev/null) || return 0
   gh api --hostname "$host" "$api" --paginate 2>/dev/null \
     | jq -r --arg me "$me" --arg keep "$1" \
-        '.[] | select(.user.login == $me and .content != $keep and (.content | IN("eyes", "+1", "-1", "confused"))) | .id' 2>/dev/null \
+        '.[] | select(.user.login == $me and .content != $keep and (.content | IN("eyes", "+1", "-1", "rocket", "confused"))) | .id' 2>/dev/null \
     | while read -r id; do gh api --hostname "$host" -X DELETE "$api/$id" >/dev/null 2>&1 || true; done || true
 }
-# The reaction a recorded verdict earns. A stale verdict judged an old head, so a person still has to look.
+# The reaction the gate's decision earns. Only the gate's class counts: the session's is a proposal.
 verdict_mark() {
-  jq -er 'if .stale then "eyes"
-          else {"Merge": "+1", "Fix first": "-1", "Review": "eyes", "Wait": "eyes"}[.action] // error("unknown action") end' \
-    "$1/verdict.json" 2>/dev/null
+  jq -er 'if .merged then "rocket" elif .class == "auto-merge" then "+1" elif .class == "review-required" then "eyes"
+          else error("no class") end' "$1/gate.json" 2>/dev/null
 }
 on_exit() {
   local rc=$?
@@ -116,6 +118,9 @@ jq -n --arg url "$pr_url" --arg repo "$slug" --argjson number "$number" --arg ba
   --arg base "$base" --arg head "$head" --arg checkout "$src" \
   '{url:$url, repo:$repo, number:$number, base_ref:$base_ref, base:$base, head:$head, checkout:$checkout}' > "$dir/pin.json"
 
+# What the gate knows before any review: policy, size, protected paths. The session shows it, so the author sees every reason at once.
+"$GATE" "$pr_url" "$head" "$dir" --pre >>"$dir/gate.log" 2>&1 || log "the gate could not check eligibility (see $dir/gate.log)"
+
 # This head's verdict comments on the PR, as node ids.
 receipts() {
   gh api --hostname "${slug%%/*}" "repos/${slug#*/}/issues/$number/comments" --paginate \
@@ -124,7 +129,9 @@ receipts() {
 # A rerun must publish its own receipt: the one an earlier run left proves nothing about this session.
 receipts > "$dir/receipts_before" || die "can't list the PR's comments"
 
-# Fresh headless session. Report-only is enforced here, not just asked for in the skill.
+# Fresh headless session. Report-only is enforced here, not just asked for in the skill. The checkout is the PR's own code,
+# so its project settings (hooks above all) are untrusted: only the owner's user settings load. The deny rules are
+# pattern matches, an accident guard against a session merging, moving a ref or setting a status by itself.
 sid=$(uuidgen | tr 'A-Z' 'a-z')
 echo "$sid" > "$dir/session"
 log "reviewing $head in $dir (session $sid; open with: claude --resume $sid)"
@@ -133,11 +140,13 @@ date +%s > "$dir/session_started"   # a caller telling "ran and failed" from "co
 if (cd "$src" && CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 claude -p \
       --session-id "$sid" \
       --permission-mode auto \
+      --setting-sources "${PR_REVIEW_SETTING_SOURCES:-user}" \
       --add-dir "$dir" \
       --allowedTools "Bash(gh pr view *)" "Bash(gh pr diff *)" "Bash(gh pr checks *)" "Bash(gh pr comment *)" \
                      "Bash(gh issue view *)" "Bash(gh api *)" "Bash(git *)" \
       --disallowedTools "Bash(gh pr merge *)" "Bash(gh pr create *)" "Bash(gh pr close *)" "Bash(gh pr edit *)" \
-                        "Bash(gh pr review *)" "Bash(git push *)" \
+                        "Bash(gh pr review *)" "Bash(git push *)" "Bash(*gate.sh*)" "Bash(*pulls/*/merge*)" "Bash(*/statuses/*)" \
+                        "Bash(*mergePullRequest*)" "Bash(*PullRequestAutoMerge*)" "Bash(*git/refs*)" "Bash(git * push*)" \
       -- "/pr-review $pr_url $dir" </dev/null >"$dir/claude.log" 2>&1); then
   rc=0
 else
@@ -149,7 +158,12 @@ fi
 [[ -n $(receipts | grep -vxFf "$dir/receipts_before" || true) ]] \
   || die "no pr-review comment for $head on the PR; claude exited $rc (see $dir/claude.log)"
 (( rc == 0 )) || log "claude exited $rc after publishing; the receipt is on the PR, so the run counts"
-mark=$(verdict_mark "$dir") || die "the comment is on the PR but $dir/verdict.json has no usable verdict"
+# The gate decides from verdict.json and live GitHub state, records the status, and merges only when the repo's policy allows.
+# The session could write the run dir: a gate.json it left must never be read as the gate's.
+rm -f "$dir/gate.json"
+"$GATE" "$pr_url" "$head" "$dir" --final >>"$dir/gate.log" 2>&1 || die "the gate could not decide (see $dir/gate.log)"
+log "$(tail -n 1 "$dir/gate.log")"
+mark=$(verdict_mark "$dir") || die "the gate left no class in $dir/gate.json"
 show "$mark"
 # One live verdict per head. The earlier one is hidden as outdated, not deleted: links to it still open. Best effort.
 while read -r id; do
