@@ -19,7 +19,7 @@ Read [verdict.md](verdict.md) first. The PR's claims, its Evidence section inclu
 
 ```
 **<auto-merge | review required>** — <one sentence: why, and for review required the first reason>
-#N <title> · <sha7> · spec: <source, owner-authored yes/no>
+#N <title> · <sha7> · spec: <source, written before the PR yes/no>
 
 Ledger:
 - [spec|rule|risk|check] <claim> · required E<n> · proof E<n> | unproven · <proven|author|decision|gap|disproven> · <command and result, or what is missing>
@@ -27,6 +27,9 @@ Ledger:
 Issues (highest risk first, or "none"):
 - [high|medium|low] path:line — what is wrong → what it does to this service
   Evidence: <reproduction, contradiction or trace>
+
+Follow-ups (after the merge, or about the past; or "none"):
+- <what, and who does it>
 
 Reasons (or "none"):
 - [author|owner] <what stops auto-merge, and what clears it>

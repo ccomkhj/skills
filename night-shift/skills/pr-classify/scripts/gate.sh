@@ -39,10 +39,11 @@ note() { notes=$(jq -c --arg t "$1" '. + [$t]' <<<"$notes"); }
 api() { gh api --hostname "$host" "$@"; }
 
 ## The PR as it is now. GitHub works out mergeability in the background after a push: ask again briefly first.
+## A closed or merged PR never gets one, so there is nothing to wait for.
 for wait in 0 ${PR_GATE_MERGEABLE_WAIT:-3 5 10}; do
   sleep "$wait"
   pr=$(api "repos/$slug/pulls/$number" 2>/dev/null) || pr=""
-  [[ -n $pr && $(jq -r '.mergeable' <<<"$pr") == null ]] || break
+  [[ -n $pr && $(jq -r '"\(.state) \(.mergeable)"' <<<"$pr") == "open null" ]] || break
 done
 [[ -n $pr ]] && jq -e 'type == "object"' <<<"$pr" >/dev/null 2>&1 || { add owner github "GitHub did not return the PR"; pr='{}'; }
 base_ref=$(jq -r '.base.ref // empty' <<<"$pr")
@@ -50,8 +51,8 @@ live=$(jq -r '.head.sha // empty' <<<"$pr")
 [[ $(jq -r '.state // empty' <<<"$pr") == open ]] || add owner state "the PR is not open ($(jq -r '.state // "unknown"' <<<"$pr"))"
 [[ $live == "$head" ]] || add owner stale "the head moved from ${head:0:7} to ${live:0:7} since the review pinned it"
 [[ $(jq -r '.draft' <<<"$pr") == false ]] || add owner state "the PR is a draft"
-case $(jq -r '.mergeable' <<<"$pr") in
-  true) ;;
+case $(jq -r 'if .state == "closed" then "closed" else .mergeable end' <<<"$pr") in
+  true | closed) ;;   # closed is already a reason of its own
   false) add author conflict "the PR does not merge cleanly into ${base_ref:-its base}" ;;
   *) add owner pending "GitHub has not worked out yet whether the PR merges cleanly" ;;
 esac
@@ -165,7 +166,7 @@ if [[ $phase != --pre ]]; then
       jq -e '(.reasons // []) | length > 0' "$v" >/dev/null || add owner verdict "the reviewer said review required without naming why"
     elif contra=$(jq -r '
         def rank: {"E1": 1, "E2": 2, "E3": 3, "E4": 4}[.] // 0;
-        (if .spec.owner_authored != true then "the spec is not one the owner wrote" else empty end),
+        (if .spec.written_before_pr != true then "no spec was written before the PR" else empty end),
         (if ([.ledger[] | select(.kind == "spec")] | length) == 0 then "no spec requirement is in the ledger" else empty end),
         (.ledger[] | select(.result != "proven") | "\"\(.claim)\" is \(.result)"),
         (.ledger[] | select(.result == "proven" and ((.proof | rank) < (.required | rank))) | "\"\(.claim)\" needs \(.required) and has \(.proof)"),

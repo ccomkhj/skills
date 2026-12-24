@@ -119,7 +119,7 @@ Before opening this PR, the diff went to a fresh reviewer that had not seen this
 | A required check that never reported counted as green, and an admin token can merge past required checks | The gate reads required checks from branch protection and rulesets, and blocks until each one has reported green |
 | A hook in the PR's own `.claude/settings.json` could run in the review session with your credentials, and merges via GraphQL or ref moves were not denied | The review session starts with `--setting-sources user`, so the PR's project settings never load. More deny patterns were added |
 
-Residual risk, stated plainly. Deny rules are pattern matches, an accident guard and not a boundary. The review session still runs `gh` with your login, and the PR's `CLAUDE.md` is still read as instructions, which is a prompt-injection surface. What makes this tolerable is that the session's output is only data (`verdict.json`) that the gate validates, and the gate only merges a SHA-pinned head that passed checks it read itself. A repo-scoped token for the review session, as the build already has, is the next step if you want a real boundary.
+Residual risk, stated plainly. Deny rules are pattern matches, an accident guard and not a boundary. The review session still runs `gh` with your login, and the PR's `CLAUDE.md` is still read as instructions, which is a prompt-injection surface. What makes this tolerable is that the session's output is only data (`verdict.json`) that the gate validates, and the gate only merges a SHA-pinned head that passed checks it read itself. A test session confirmed that a subagent inherits the session's deny rules and that a hook in the project's settings doesn't load. It covered one deny rule and one hook. A repo-scoped token for the review session, as the build already has, is the next step if you want a real boundary.
 
 ## Decisions for you
 
@@ -129,8 +129,41 @@ Residual risk, stated plainly. Deny rules are pattern matches, an accident guard
 4. **Default protected paths** include `AGENTS.md`/`CLAUDE.md`. In this skills repo almost nothing is protected (skills are `SKILL.md`). If this repo opts in, consider adding `*/SKILL.md`, since skills are its "code".
 5. **Which repo goes first.** Suggest product-demo in observe mode. It has CI, issues for night jobs, and the most reviewed history. Create `.claude/auto-merge.json` with `{"mode": "observe"}` (the same as no file) and flip it to `merge` after a week of agreeing verdicts.
 
+## Changed in 0.6.0, after replaying past PRs
+
+Seventeen replays of 12 real PRs from a private repo, nothing posted: five on 0.5.0, five on 0.5.1, seven on 0.6.0. The gate said review required every time. In the last run the only reason was that the PR is already merged, so an open PR would have been auto-merge. That PR changes one sentence.
+
+**Rules that blocked for the wrong reason.** The first three make auto-merge easier to reach.
+
+| Rule | What replays showed | Now |
+|---|---|---|
+| "A spec the owner wrote" | "Owner" is undefined where several people write issues. An issue by the PR's own author passed on one PR and failed on another | What matters is that the requirements predate the PR (`written_before_pr`), so they can't describe what was built |
+| Anything a person must accept is a `decision` | Reviewers asked about what the spec already asks for, and about what the base already does | Only what the change introduces and the spec leaves open |
+| Every requirement the spec names is a row | What caused an alert, and a data run after the deploy, can't be proven at any head | Follow-ups: listed, never blocking |
+| A `gap` names what is missing | One row said a model test could not be run, but not why. The replay setup had broken the tool the reviewer tried | A `gap` also names what was tried |
+
+**Bugs.**
+
+| Seen | Now |
+|---|---|
+| A finished review left 4.2 GB of its own copies on disk | run.sh removes every directory in the run dir when done, and directories in any run dir untouched for a week |
+| The gate waited for, and complained about, mergeability on merged PRs, which GitHub never computes | Skipped for a closed PR |
+| The reviewer listed "already merged" as its own blocker in 3 of 5 runs | PR state is the gate's to say |
+
+**Does it let a bad PR through?** One replayed PR had shipped a bug that was fixed later. The reviewer reproduced that bug as a high issue without seeing the fix. Another was an incomplete fix. The reviewer named the missing part, but it had read the follow-up PR, so that one proves little.
+
+**Did 0.6.0 lose anything?** Four PRs ran on both an earlier version and 0.6.0. No issue was lost, except a narrow-window layout issue that the repo's desktop-only rule excludes.
+
+**Looked at and left alone.**
+
+- Effort doesn't follow size: five compiler flags took 20 minutes. A review averages 10 to 13 minutes on every version.
+- Verdicts vary between runs of the same PR. With one run per version, a difference can be chance.
+- What usually stops auto-merge is an open issue or missing proof, not a missing reviewer.
+
+**Remaining risk.** The reviewer, not the gate, judges whether the spec predates the PR, and an author can write criteria just before opening it. The reviewer also sets the level of proof a row needs. The one PR that would have auto-merged needed E4 in two earlier runs and E3 in the last, where the proof was two simulated runs per side. A replay sees later history and today's issue text, so it can flatter the reviewer. The replays on 0.5.1 and 0.6.0 also kept reviewers from starting Claude for their own tests, so some gaps there may be the setup's fault.
+
 ## Not done yet
 
-- No real unattended merge has happened. Every repo is in observe mode. The gate is proven on stubs (69 tests) and read-only against the 8 real PRs above.
-- No live pr-review session has run v2 end to end. The prompt changes are untested against a real PR. The first real run should be watched.
+- No real unattended merge has happened. Every repo is in observe mode. The gate is proven on stubs (`night-shift/tests/gate_test.sh`) and read-only against the 8 real PRs above.
+- The replays ran the 2.x review end to end with every GitHub write captured. The first live run that posts should still be watched.
 - The ledger's `required` level is set by the reviewer. The gate checks consistency (proof ≥ required) but not whether "E3" was the right requirement. A reviewer that under-states requirements is the remaining soft spot. Watch for it in observe mode.

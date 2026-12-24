@@ -6,7 +6,7 @@ For the agent or person who opens the PR. A PR merges unattended only when an in
 
 ## The PR body
 
-1. **Link the spec.** The issue or spec file the owner wrote, by full URL. Without it nothing can be matched against intent, and the PR waits for a person.
+1. **Link the spec.** The issue or spec file that asked for this, by full URL, with its acceptance criteria written before the PR is opened. Without it nothing can be matched against intent, and the PR waits for a person.
 2. **An `## Evidence` section**: one row per claim, in the ledger's kinds.
 
 ```markdown

@@ -15,12 +15,14 @@ One row per claim, in four kinds. Each kind answers one of the owner's questions
 
 | Kind | The question | Rows |
 |---|---|---|
-| `spec` | Does it do what the owner asked? | Each explicit requirement and acceptance criterion of the spec, one row each, and any acceptance check the spec gives |
+| `spec` | Does it do what the owner asked? | Each explicit requirement and acceptance criterion of the spec, one row each, and any acceptance check the spec gives. Only what must hold for this merge to be safe and right: see follow-ups below |
 | `rule` | Does it follow the repo's written rules? | Each documented rule the diff touches (AGENTS.md, CLAUDE.md, CONTRIBUTING, ADRs, glossary). Only written rules: a smell or a preference is not a row |
 | `risk` | What could break that the spec didn't mention? | The assumption whose failure would hurt most, then the others: existing data and callers, wire formats, flags, error paths, boundary inputs, rollback. Trace dependencies past the named callers |
 | `check` | Did the code actually run? | The test suite and typecheck at the pinned head, and any check the spec names |
 
 The author's [Evidence section](evidence.md) is where most rows start. Each one is a claim to reproduce, not a proof. Add every risk the author missed. A missing row is a gap, so list it.
+
+**Follow-ups are not rows.** Some things a spec names can't be settled by this merge: a step done after it (a rollout, a run on customer data), or a question about the past (what caused an alert). No proof at this head could close them, so as rows they would block every such PR. List them as follow-ups with who does them. The code that will do the step is still a row.
 
 ## How did you verify it?
 
@@ -35,8 +37,8 @@ Each row records the level it **requires**, the **proof** the reviewer got at th
 
 - `proven`: the reviewer reproduced it at the required level or higher.
 - `author`: holds on the author's evidence only, not reproduced.
-- `decision`: holds technically, but a person must accept it (scope, intent, exposure, a departure from the spec).
-- `gap`: proof is missing or below the required level.
+- `decision`: holds technically, but a person must accept it (scope, intent, exposure, a departure from the spec). Only for something this change introduces and the spec leaves open. What the spec asks for is already decided, and what the base already does is not this PR's to ask.
+- `gap`: proof is missing or below the required level. Name what is missing and what you tried.
 - `disproven`: it does not hold. Raise it as an issue too.
 
 For destructive migrations, financial effects or tenant boundaries, require E3 at least, and E4 when integration decides the outcome. Never trigger a real irreversible effect to obtain evidence: such a change is review required.
@@ -52,7 +54,7 @@ All must hold. The first column is what gate.sh checks.
 | Checked by gate.sh | Condition |
 |---|---|
 | verdict | A verdict for exactly the live head, not stale, and well-formed: every field the gate reads has the right type and value. A malformed ledger is review required, never skipped |
-| spec | The spec is one the owner wrote: an issue or spec file the PR links. A PR body alone is the author's claim of intent, so it cannot be matched against |
+| spec | The PR has a spec from before it: an issue or spec file it links or names, with the requirements written before the PR was opened, whoever on the team wrote them. Text the author added later, or a PR body, describes what was built, so matching against it proves nothing. Dates that can't be established count as later |
 | ledger | Every row is `proven` at or above its required level, and at least one `spec` row exists |
 | issues | None, at any risk. A low issue is cheap to fix before merge and easy to forget after |
 | reasons | The reviewer named none |
@@ -63,7 +65,7 @@ All must hold. The first column is what gate.sh checks.
 Everything else is **review required**. Each reason says who can clear it:
 
 - `author`: a commit can. A fix, a test, a reproduction the reviewer can run, the missing evidence. An unattended driver sends these back to the builder.
-- `owner`: only a person can. A decision, a protected path, a change too large to merge unattended, a spec that is only the PR body.
+- `owner`: only a person can. A decision, a protected path, a change too large to merge unattended, a spec that is only the PR body or was written after it.
 
 A change that departs from an explicit line of the spec is an `owner` reason: name the line and the behavior. The PR body disclosing it is the author's claim, not the owner's acceptance.
 
