@@ -1,6 +1,6 @@
 """Behavior of sync.sh and the installs/remove/dry-run commands, each in a temporary HOME.
 
-    python3 -m unittest discover -s skills/in-progress/agent-setup/manage-context/tests
+    python3 -m unittest discover -s skills/agent-setup/manage-context/tests
 """
 
 import json
@@ -14,7 +14,7 @@ from pathlib import Path
 
 SKILL_DIR = Path(__file__).resolve().parents[1]
 SCRIPTS = SKILL_DIR / "scripts"
-SYNC = SKILL_DIR.parents[3] / "sync.sh"
+SYNC = next(p / "sync.sh" for p in SKILL_DIR.parents if (p / "sync.sh").is_file())  # survives a folder move
 BODY = "\n".join(f"Step {i}: do the useful thing number {i}, then check it." for i in range(20))
 
 

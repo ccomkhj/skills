@@ -1,4 +1,4 @@
-"""Run: python3 -m unittest discover skills/in-progress/agent-setup/improve-skills/tests"""
+"""Run: python3 -m unittest discover skills/agent-setup/improve-skills/tests"""
 import sys, tempfile, unittest
 from pathlib import Path
 from types import SimpleNamespace

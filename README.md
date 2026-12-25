@@ -2,7 +2,7 @@
 
 My personal [Agent Skills](https://docs.claude.com/en/docs/claude-code/skills) for Claude Code (most also work in Codex, Gemini CLI, …).
 
-Seven stable skills, shipped as one Claude Code plugin, **`hj-skills`**: review a PR, get a second opinion, and share the result.
+Nine stable skills, shipped as one Claude Code plugin, **`hj-skills`**: review a PR, get a second opinion, share the result, and keep your skills and context in shape.
 
 ## Engineering
 
@@ -26,9 +26,24 @@ Seven stable skills, shipped as one Claude Code plugin, **`hj-skills`**: review 
 | [slack-comm](./skills/productivity/slack-comm) | 5.0.0 | Turn the session's work into a Slack draft; picks the format itself: reply, request, status, PR post, or incident report. `/hj-skills:slack-comm` |
 | [local-artifact](./skills/productivity/local-artifact) | 1.0.0 | Build HTML pages into a local gallery instead of using the built-in `Artifact` tool. `/hj-skills:local-artifact` |
 
+## Agent setup
+
+Keep your skills and context in shape. Click the GIF to watch its one-minute video, with sound.
+
+<a href="https://github.com/user-attachments/assets/99170dc1-c5d3-4e49-88ac-052c0eef2ad4"><img src="./docs/demos/hygiene.gif" alt="manage-context: 37,273 tokens before you type, split by category, and the 68% you can change" width="640"></a>
+
+| Skill | Version | Description |
+|-------|---------|-------------|
+| [manage-context](./skills/agent-setup/manage-context) | 1.4.0 | See what fills your context window, switch each skill, plugin, MCP server or tool on or off, and remove redundant skill installs. `/hj-skills:manage-context` |
+| [improve-skills](./skills/agent-setup/improve-skills) | 1.2.0 | Apply one lesson to one skill, after your confirmation; then old and new redo the same tasks and a blind judge says whether the edit helped. `/hj-skills:improve-skills` |
+
+manage-context's report opens on **Where the baseline goes**: the tokens every session pays before you type anything.
+
+![manage-context report, Baseline tab: a treemap of a session's ~37k starting tokens by category (built-in tools, skills, MCP servers, system prompt), with summary cards above and module tabs on the left](./docs/manage-context-baseline.png)
+
 ## Install
 
-**As a Claude Code plugin** (installs the 7 `hj-skills` skills under `/hj-skills:<skill>`):
+**As a Claude Code plugin** (installs the 9 `hj-skills` skills under `/hj-skills:<skill>`):
 
 ```
 /plugin marketplace add ccomkhj/skills
