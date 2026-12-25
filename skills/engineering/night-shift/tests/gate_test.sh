@@ -5,6 +5,7 @@
 #   skills/engineering/night-shift/tests/gate_test.sh
 set -uo pipefail
 
+SKILLS=$(cd "$(dirname "$0")/../skills" && pwd)
 GATE=$(cd "$(dirname "$0")/../skills/pr-classify/scripts" && pwd)/gate.sh
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/bin" "$T/api"
@@ -35,7 +36,7 @@ EOF
 chmod +x "$T/bin/gh"
 
 put() { printf '%s\n' "$2" > "$T/api/$(tr '/?=' '___' <<<"$1").json"; }
-# A PR that should auto-merge: open, clean, small, ordinary files, green checks, a fully proven ledger, policy merge.
+# A PR that should auto-merge: open, clean, small, ordinary files, green checks, a fully proven ledger, every reviewer finished, policy merge.
 fixture() {
   rm -rf "${T:?}/api" "${T:?}/run" "${T:?}/writes" "${T:?}/refuse_merge"; mkdir -p "$T/api" "$T/run"
   put repos/o/r/pulls/7 "$(jq -n --arg h $H --arg b $B '{state: "open", draft: false, mergeable: true, additions: 40, deletions: 10, head: {sha: $h}, base: {sha: $b, ref: "main"}}')"
@@ -46,13 +47,18 @@ fixture() {
   put repos/o/r/commits/$B/status '{"statuses": []}'
   put repos/o/r/branches/main '{"protection": {"required_status_checks": {"contexts": ["test"]}}}'
   policy '{"mode": "merge"}'
-  jq -n --arg h $H '{head: $h, stale: false, class: "auto-merge", spec: {source: "issue #3", written_before_pr: true},
+  jq '[(.always[], .experts[].name) | {name: ., status: "finished"}]' "$SKILLS/pr-review/references/experts.json" > "$T/run/reviewers.json"
+  jq -n --arg h $H --slurpfile r "$T/run/reviewers.json" '{head: $h, stale: false, class: "auto-merge", spec: {source: "issue #3", written_before_pr: true},
     ledger: [{kind: "spec", claim: "export writes one file per document", required: "E3", proof: "E3", result: "proven", evidence: "ran it"},
              {kind: "risk", claim: "old exports still open", required: "E3", proof: "E4", result: "proven", evidence: "ran app"}],
-    issues: [], reasons: []}' > "$T/run/verdict.json"
+    reviewers: $r[0], issues: [], reasons: []}' > "$T/run/verdict.json"
 }
 policy() { put "repos/o/r/contents/.claude/auto-merge.json?ref=${2:-main}" "$(jq -n --arg c "$(printf '%s' "$1" | base64 | tr -d '\n')" '{content: $c}')"; }
 verdict() { jq "$1" "$T/run/verdict.json" > "$T/v" && mv "$T/v" "$T/run/verdict.json"; }
+# Change one reviewer's row in both lists: $1 name, $2 a jq filter on the row. said and ran change one list only.
+said() { verdict ".reviewers |= map(if .name == \"$1\" then $2 else . end)"; }
+ran() { jq "map(if .name == \"$1\" then $2 else . end)" "$T/run/reviewers.json" > "$T/v" && mv "$T/v" "$T/run/reviewers.json"; }
+both() { said "$@"; ran "$@"; }
 gate() { "$GATE" https://github.com/o/r/pull/7 $H "$T/run" "$@" > "$T/out" 2>&1; }
 cls() { jq -r .class "$T/run/${1:-gate}.json"; }
 has() { jq -e --arg by "$1" --arg s "$2" '[.reasons[] | select(.by == $by and (.text | contains($s)))] | length > 0' "$T/run/${3:-gate}.json" >/dev/null; }
@@ -126,6 +132,88 @@ expect "an unknown result" mal '.ledger[0].result = "ok"'
 expect "reasons as strings" mal '.reasons = ["looks fine"]'
 expect "issues not a list" mal '.issues = "none"'
 expect "and gate.json is still written" [ -f "$T/run/gate.json" ]
+
+expect "no reviewers" eval 'mal "del(.reviewers)" && has owner "malformed: reviewers"'
+expect "reviewers as strings" eval 'mal ".reviewers = [\"classifier\"]" && has owner "malformed: reviewers"'
+expect "a reviewer without a name" eval 'mal ".reviewers += [{status: \"finished\"}]" && has owner "malformed: reviewers"'
+expect "a reviewer with an unknown status word" eval 'mal ".reviewers += [{name: \"x\", status: \"done\"}]" && has owner "malformed: reviewers"'
+
+echo "== every row proven, but a reviewer didn't finish: never merges, and the reason names it"
+blocks() { gate --final; [ "$(cls)" = review-required ] && ! merged && has owner "$1"; }
+for name in classifier standards spec breaker; do
+  for status in failed unknown; do
+    fixture; both $name ".status = \"$status\" | .why = \"it says why\""
+    expect "$name $status" blocks "reviewer $name did not finish ($status)"
+  done
+  fixture; both $name empty
+  expect "$name in neither list" blocks "reviewer $name did not finish (missing)"
+done
+for name in classifier standards spec; do
+  fixture; both $name '.status = "skipped" | .why = "the diff is small"'
+  expect "$name skipped, whatever the reason" blocks "reviewer $name did not finish (skipped)"
+done
+
+echo "== an expert may be left out, with a reason"
+fixture; both breaker '.status = "skipped"'; said breaker '.why = "only a README changed"'; gate --final
+expect "skipped with a reason → merged" eval '[ "$(cls)" = auto-merge ] && merged'
+for why in 'del(.why)' '.why = ""' '.why = " \n"' '.why = null' '.why = 1'; do
+  fixture; both breaker '.status = "skipped"'; said breaker "$why"
+  expect "skipped with $why" blocks "reviewer breaker was skipped without a reason"
+done
+
+echo "== the session's report and the records on disk must agree"
+fixture; ran breaker '.status = "skipped"'
+expect "it claims finished, disk says skipped" blocks "reviewer breaker is finished in the verdict and skipped on disk"
+fixture; ran spec '.status = "failed"'
+expect "it claims finished, disk says failed" blocks "reviewer spec is finished in the verdict and failed on disk"
+fixture; said breaker '.status = "skipped" | .why = "only a README changed"'
+expect "it claims skipped, disk says finished" blocks "reviewer breaker is skipped in the verdict and finished on disk"
+fixture; ran standards empty
+expect "it claims finished, disk doesn't list it" blocks "reviewer standards is finished in the verdict and missing on disk"
+fixture; verdict '.reviewers += [{name: "breaker", status: "failed"}]'
+expect "it lists one twice" blocks "reviewer breaker is listed twice in the verdict"
+
+echo "== a reviewers.json that names nobody is not a pass"
+for bad in '' 'null' '[' '{}' '["classifier"]' '[{"name": "classifier"}]'; do
+  fixture; printf '%s' "$bad" > "$T/run/reviewers.json"
+  expect "reviewers.json: '$bad'" blocks "who reviewed can't be read"
+done
+fixture; echo '[]' > "$T/run/reviewers.json"
+expect "reviewers.json: '[]'" blocks "reviewer classifier is finished in the verdict and missing on disk"
+
+echo "== the reviewers come from pr-review's experts.json beside the gate, found through the install link"
+cp -R "$SKILLS" "$T/skills"; mkdir "$T/installed"; ln -s "$T/skills/pr-classify" "$T/installed/pr-classify"
+real=$GATE GATE=$T/installed/pr-classify/scripts/gate.sh experts=$T/skills/pr-review/references/experts.json
+fixture; gate --final
+expect "all finished → merged" merged
+jq '.experts += [{name: "operator"}]' "$experts" > "$T/v"; mv "$T/v" "$experts"; fixture
+expect "an expert added to the file is required at once" blocks "reviewer operator did not finish (missing)"
+for bad in '' 'null' '[]' '{' '{"always": [], "experts": []}' '{"experts": []}' '{"always": ["classifier"]}' '{"always": ["classifier"], "experts": ["breaker"]}'; do
+  fixture; printf '%s' "$bad" > "$experts"
+  expect "experts.json: '$bad'" blocks "who reviewed can't be read"
+done
+fixture; rm "$experts"
+expect "no experts.json" blocks "who reviewed can't be read"
+GATE=$real
+
+echo "== by hand, without run.sh's reviewers.json: the classifier is enough"
+byhand() { fixture; rm "$T/run/reviewers.json"; verdict ".reviewers = $1"; }
+byhand '[{name: "classifier", status: "finished"}]'; gate --final
+expect "classifier finished → merged" eval '[ "$(cls)" = auto-merge ] && merged'
+byhand '[]'
+expect "no reviewer" blocks "no classifier reviewed it"
+byhand '[{name: "standards", status: "finished"}]'
+expect "no classifier" blocks "no classifier reviewed it"
+byhand '[{name: "classifier", status: "failed"}]'
+expect "a failed classifier" blocks "reviewer classifier did not finish (failed)"
+byhand '[{name: "classifier", status: "finished"}, {name: "spec", status: "skipped", why: "x"}]'
+expect "another row that didn't finish" blocks "reviewer spec did not finish (skipped)"
+
+echo "== a review-required verdict keeps its own reasons only"
+fixture; both breaker '.status = "failed"'; verdict '.class = "review-required" | .reasons = [{by: "owner", kind: "decision", text: "x"}]'; gate
+expect "a failed reviewer adds none" [ "$(jq -c '[.reasons[].text]' "$T/run/gate.json")" = '["x"]' ]
+fixture; verdict '.class = "review-required" | .reasons = [{by: "owner", kind: "decision", text: "x"}] | del(.reviewers)'; gate
+expect "nor do missing reviewers" [ "$(jq -c '[.reasons[].text]' "$T/run/gate.json")" = '["x"]' ]
 
 echo "== the PR's identity and base come from the caller and GitHub, never from the run dir"
 fixture; policy '{"mode": "merge", "max_changed_lines": 99999}' feature; rm "$T/api/repos_o_r_contents_.claude_auto-merge.json_ref_main.json"
