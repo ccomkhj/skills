@@ -27,14 +27,14 @@ Code work: second opinions, reviews, PRs, and long unattended builds.
 /sub-consult  "<question>" [--number 3]
 ```
 
-### night-shift — overnight job to reviewed PR (plugin, v0.7.0)
+### night-shift — overnight job to reviewed PR (plugin, v0.8.0)
 
 Submit a job in the evening; by morning one PR exists, built unattended by pstack, proven against the job's own check, with an independent review. A two-class gate merges it only if every claim was reproduced and the repo opted in. [How it works, with a diagram](./skills/engineering/night-shift/README.md).
 
 | Skill | Version | Description |
 |-------|---------|-------------|
 | [night-submit](./skills/engineering/night-shift/skills/night-submit) | 0.4.0 | Agree a fixed spec and an executable check, preflight them, and detach the overnight build, briefed to earn auto-merge with reproducible evidence. `/night-submit <repo>` |
-| [pr-review](./skills/engineering/night-shift/skills/pr-review) | 2.2.0 | A fresh headless session builds a PR's ledger on its exact head: reproduces the author's evidence, adds the risks it missed, checks spec and written rules, raises only verified issues. One PR comment, inline findings, and a `verdict.json`; then the pr-classify gate decides. Started by the job driver or by a hook on `gh pr create`. The session never merges |
+| [pr-review](./skills/engineering/night-shift/skills/pr-review) | 2.3.0 | A fresh headless session builds a PR's ledger on its exact head: reproduces the author's evidence, adds the risks it missed, checks spec and written rules, raises only verified issues. One PR comment, inline findings, and a `verdict.json`; then the pr-classify gate decides. Started by the job driver or by a hook on `gh pr create`. The session never merges |
 | [pr-classify](./skills/engineering/night-shift/skills/pr-classify) | 2.1.1 | Two classes: auto-merge or review required. A deterministic gate checks the reviewer's ledger, repo policy (read from the base branch), protected paths, size and checks; merges pinned to the head only where the repo opts in. Reuses pr-review's ledger. `/pr-classify [PR]` |
 
 ### long-haul — solo goal loop (plugin, v1.2.0)
