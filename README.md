@@ -102,7 +102,7 @@ Keep skills, context and `AGENTS.md` in shape.
 | [manage-context](./skills/agent-setup/manage-context) | 1.4.0 | See what fills your context window, switch each skill, plugin, MCP server or tool on or off, and remove redundant skill installs. `/manage-context` |
 | [scan-sessions-and-learn](./skills/agent-setup/scan-sessions-and-learn) | 1.7.1 | Review recent sessions for recurring workflows and friction, and route each lesson to the right fix |
 | [skill-flow](./skills/agent-setup/skill-flow) | 1.0.0 | Audit a skill family's flow for broken handoffs and dead ends, without editing it |
-| [improve-skills](./skills/agent-setup/improve-skills) | 1.1.0 | Apply one lesson to one skill, after your confirmation |
+| [improve-skills](./skills/agent-setup/improve-skills) | 1.2.0 | Apply one lesson to one skill, after your confirmation; then old and new redo the same tasks and a blind judge says whether the edit helped |
 | [agents-md-improver](./skills/agent-setup/agents-md-improver) | 1.0.0 | Audit and improve `AGENTS.md` (shared by Claude, Codex, Gemini, …) |
 
 manage-context's report opens on **Where the baseline goes**: the tokens every session pays before you type anything.
