@@ -34,12 +34,12 @@ has_line() { # $1=newline-separated list, $2=line
   [[ $'\n'"$1"$'\n' == *$'\n'"$2"$'\n'* ]]
 }
 
-# Every dir holding a SKILL.md, relative to the repo: top-level skills (<name>) and
-# plugin-bundled skills (<plugin>/skills/<name>). Hidden folders hold scratch work.
+# Every dir holding a SKILL.md, relative to the repo: skills/<category>/<name>, and
+# plugin-bundled skills/<category>/<plugin>/skills/<name>. Hidden folders hold scratch work.
 skill_dirs() {
-  (cd "$REPO_DIR" && find . -mindepth 2 -maxdepth 4 -name SKILL.md \
+  (cd "$REPO_DIR" && find skills -mindepth 3 -maxdepth 5 -name SKILL.md \
     -not -path "*/node_modules/*" -not -path "*/.*/*") \
-    | sed -e 's|^\./||' -e 's|/SKILL\.md$||' | sort -u
+    | sed -e 's|/SKILL\.md$||' | sort -u
 }
 
 skip_names() {

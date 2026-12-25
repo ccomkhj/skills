@@ -6,15 +6,15 @@
   },
   "plugins": [
     {
-      "source": "./long-haul",
+      "source": "./skills/engineering/long-haul",
       "name": "long-haul"
     },
     {
-      "source": "./product-bridge",
+      "source": "./skills/product-design/product-bridge",
       "name": "product-bridge"
     },
     {
-      "source": "./night-shift",
+      "source": "./skills/engineering/night-shift",
       "name": "night-shift"
     }
   ]
