@@ -2,7 +2,7 @@
 
 My personal [Agent Skills](https://docs.claude.com/en/docs/claude-code/skills) for Claude Code (most also work in Codex, Gemini CLI, …).
 
-Each folder is one skill: a `SKILL.md` (what the agent reads) plus optional `references/`, `scripts/` and `agents/`. Four folders, `long-haul`, `dual-haul`, `product-bridge` and `night-shift`, are **plugins** that bundle several skills under `skills/`. Full details are in each `SKILL.md`.
+Each folder is one skill: a `SKILL.md` (what the agent reads) plus optional `references/`, `scripts/` and `agents/`. Three folders, `long-haul`, `product-bridge` and `night-shift`, are **plugins** that bundle several skills under `skills/`. Full details are in each `SKILL.md`.
 
 ## Long-horizon & multi-agent loops
 
@@ -28,25 +28,12 @@ Submit a job in the evening; by morning one PR exists, built unattended by pstac
 | [pr-review](./night-shift/skills/pr-review) | 2.2.0 | A fresh headless session builds a PR's ledger on its exact head: reproduces the author's evidence, adds the risks it missed, checks spec and written rules, raises only verified issues. One PR comment, inline findings, and a `verdict.json`; then the pr-classify gate decides. Started by the job driver or by a hook on `gh pr create`. The session never merges |
 | [pr-classify](./night-shift/skills/pr-classify) | 2.1.1 | Two classes: auto-merge or review required. A deterministic gate checks the reviewer's ledger, repo policy (read from the base branch), protected paths, size and checks; merges pinned to the head only where the repo opts in. Reuses pr-review's ledger. `/pr-classify [PR]` |
 
-### dual-haul — Claude-vs-Codex race (plugin, v1.0.0)
-
-| Skill | Description |
-|-------|-------------|
-| [dual-haul](./dual-haul) | Orchestrator: Claude and Codex race round by round in separate worktrees; the measured winner is merged and shipped |
-| [dual-understand](./dual-haul/skills/dual-understand) | 1. Brainstorm what to improve |
-| [dual-goal](./dual-haul/skills/dual-goal) | 2. Turn it into a `/goal` condition |
-| [dual-loop](./dual-haul/skills/dual-loop) | 3. Per-turn race: two implementers, judge, merge the winner |
-| [dual-report](./dual-haul/skills/dual-report) | 4. Report results and who won each round |
-| [dual-ship](./dual-haul/skills/dual-ship) | 5. Commit, open a PR, clean up worktrees |
-
-### Bounded consultation & optimization
+### Bounded consultation
 
 | Skill | Version | Description |
 |-------|---------|-------------|
 | [pair-consult](./pair-consult) | 2.0.0 | Second opinion from the other CLI: you propose, a headless Codex/Claude reviewer critiques it cold (review → respond → re-review), then you decide |
 | [sub-consult](./sub-consult) | 2.0.0 | Faster pair-consult: a panel of reviewers (defined in `panel.toml`) runs in parallel |
-| [pair-optimize](./pair-optimize) | 1.1.0 | Speed up a SQL query or hot Python path; a win is kept only if it is faster **and** gives identical output |
-| [pair-ratchet](./pair-ratchet) | 1.0.0 | Repeat pair-optimize on the next bottleneck until no more wins |
 | [triage-review](./triage-review) | 1.0.0 | Sort review feedback (PR threads, a pasted review, your own fix list) into Fix / Skip / Decide, each with evidence; on "go", fix, push and reply on each thread. `/triage-review [PR]` |
 
 ```
@@ -90,8 +77,6 @@ Five stages for a PM working on an existing Next.js/React app. Each runs alone; 
 |-------|---------|-------------|
 | [manage-context](./manage-context) | 1.4.0 | See what fills your context window, switch each skill, plugin, MCP server or tool on or off, and remove redundant skill installs. `/manage-context` |
 | [scan-sessions-and-learn](./scan-sessions-and-learn) | 1.7.1 | Review recent sessions for recurring workflows and friction, and route each lesson to the right fix |
-| [organize-skill-mcp](./organize-skill-mcp) | 1.0.0 | Scan skill and MCP configs across tools (Claude, Cursor, Codex, …) and suggest cleanup |
-| [find-overlapping-skills](./find-overlapping-skills) | 1.0.0 | Find duplicate or overlapping skills and disable the extras |
 | [skill-flow](./skill-flow) | 1.0.0 | Audit a skill family's flow for broken handoffs and dead ends, without editing it |
 | [improve-skills](./improve-skills) | 1.1.0 | Apply one lesson to one skill, after your confirmation |
 | [agents-md-improver](./agents-md-improver) | 1.0.0 | Audit and improve `AGENTS.md` (shared by Claude, Codex, Gemini, …) |
@@ -118,6 +103,17 @@ manage-context's report opens on **Where the baseline goes**: the tokens every s
 | [loom-transcript](./loom-transcript) | 1.0.0 | Fetch and summarize a public Loom video's transcript. `/loom-transcript <url>` |
 | [local-artifact](./local-artifact) | 1.0.0 | Build HTML pages into a local gallery instead of using the built-in `Artifact` tool. `/local-artifact` |
 
+## Retired
+
+Deleted because I stopped using them, not because something replaced them. The source stays at the tag [`retired/2026-12-25`](https://github.com/ccomkhj/skills/tree/retired/2026-12-25).
+
+| Skill | What it did |
+|-------|-------------|
+| [dual-haul](https://github.com/ccomkhj/skills/tree/retired/2026-12-25/dual-haul) (plugin, 6 skills) | Raced Claude against Codex round by round and merged the measured winner |
+| [pair-optimize](https://github.com/ccomkhj/skills/tree/retired/2026-12-25/pair-optimize), [pair-ratchet](https://github.com/ccomkhj/skills/tree/retired/2026-12-25/pair-ratchet) | Sped up a query or Python path with a second agent checking each win; ratchet repeated it on the next bottleneck |
+| [find-overlapping-skills](https://github.com/ccomkhj/skills/tree/retired/2026-12-25/find-overlapping-skills) | Grouped installed skills that do the same job and disabled the extras |
+| [organize-skill-mcp](https://github.com/ccomkhj/skills/tree/retired/2026-12-25/organize-skill-mcp) | Scanned skill and MCP configs across Claude, Cursor, Windsurf, Codex and Gemini |
+
 ## Install
 
 ```bash
@@ -129,7 +125,6 @@ npx skills add ccomkhj/skills --full-depth   # --full-depth includes the plugin-
 ```
 /plugin marketplace add ccomkhj/skills
 /plugin install long-haul@ccomkhj-skills
-/plugin install dual-haul@ccomkhj-skills
 /plugin install product-bridge@ccomkhj-skills
 /plugin install night-shift@ccomkhj-skills
 ```

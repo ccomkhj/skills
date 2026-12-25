@@ -13,7 +13,7 @@ Default window: `--sessions 30 --min-turns 6`. A session needs more than 5 typed
 
 ## Before proposing
 
-- If an existing skill covers ≥70% of the candidate, extend that skill instead and hand it to improve-skills. One more near-duplicate is what find-overlapping-skills exists to catch.
+- If an existing skill covers ≥70% of the candidate, extend that skill instead and hand it to improve-skills. Two skills that fire on the same request cost context and make the choice between them a coin-flip.
 - Pick a home by spread. All sessions in one repo: that repo's `.claude/skills`. ≥2 repos: this skills repo. Start narrow; a skill can be promoted later, but a global one that only fits one repo misfires everywhere else.
 
 ## Confidence
