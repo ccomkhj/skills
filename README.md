@@ -6,6 +6,10 @@ Nine stable skills, shipped as one Claude Code plugin, **`hj-skills`**: review a
 
 ## Engineering
 
+Someone else checks the agent's work: before you build, on the pull request, and after the review. Click the GIF to watch its 80-second video, with sound.
+
+<a href="https://github.com/user-attachments/assets/f6554bf3-d1d3-4908-8f92-afb137ea2041"><img src="./docs/demos/engineering.gif" alt="pr-review: 933 tests passed, and a fresh session still found a secret that should be blurred, visible in 120 of 300 video frames" width="640"></a>
+
 | Skill | Version | Description |
 |-------|---------|-------------|
 | [pair-consult](./skills/engineering/pair-consult) | 2.0.0 | Second opinion from the other CLI: you propose, a headless Codex/Claude reviewer critiques it cold (review → respond → re-review), then you decide |
