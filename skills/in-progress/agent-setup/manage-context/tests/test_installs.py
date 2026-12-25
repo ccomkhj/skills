@@ -14,7 +14,7 @@ from pathlib import Path
 
 SKILL_DIR = Path(__file__).resolve().parents[1]
 SCRIPTS = SKILL_DIR / "scripts"
-SYNC = SKILL_DIR.parents[2] / "sync.sh"
+SYNC = SKILL_DIR.parents[3] / "sync.sh"
 BODY = "\n".join(f"Step {i}: do the useful thing number {i}, then check it." for i in range(20))
 
 
@@ -101,13 +101,13 @@ class Sync(Case):
 
     def test_links_every_skill_and_leaves_out_hidden_skipped_and_outside(self):
         write_skill(self.repo / "skills/cat/alpha")
-        write_skill(self.repo / "skills/cat/pack/skills/beta")
+        write_skill(self.repo / "skills/in-progress/cat/beta")
         write_skill(self.repo / "skills/cat/gamma")
         write_skill(self.repo / "skills/cat/.scratch/probe")
         write_skill(self.repo / "demos/outside")
         (self.repo / ".sync-skip").write_text("# not for daily use\n\n  gamma  # too noisy\n")
         self.sync()
-        want = {"alpha": str(self.repo / "skills/cat/alpha"), "beta": str(self.repo / "skills/cat/pack/skills/beta")}
+        want = {"alpha": str(self.repo / "skills/cat/alpha"), "beta": str(self.repo / "skills/in-progress/cat/beta")}
         self.assertEqual(self.links(self.claude), want)
         self.assertEqual(self.links(self.agents), want)
 

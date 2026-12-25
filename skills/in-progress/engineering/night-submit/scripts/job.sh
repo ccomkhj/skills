@@ -18,7 +18,9 @@ set -uo pipefail
 
 ROOT=${NIGHT_SHIFT_HOME:-$HOME/.cache/night-shift}
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
-REVIEW=${NIGHT_SHIFT_REVIEW:-$HERE/../../../../engineering/pr-review/scripts/run.sh}
+# pr-review and pr-classify sit beside this skill in a flat install (npx skills), under skills/engineering in the repo.
+PEERS=$HERE/../..; [[ -d $PEERS/pr-review ]] || PEERS=$HERE/../../../../engineering
+REVIEW=${NIGHT_SHIFT_REVIEW:-$PEERS/pr-review/scripts/run.sh}
 PR_ROOT=${PR_REVIEW_HOME:-$HOME/.cache/pr-review}
 MAX_ATTEMPTS=${NIGHT_SHIFT_MAX_ATTEMPTS:-6}       # attempts that ran: builds, fixes and reviews together
 DEADLINE=${NIGHT_SHIFT_DEADLINE:-36000}           # seconds, per driver run
@@ -32,7 +34,7 @@ SMOKE_TIMEOUT=${NIGHT_SHIFT_SMOKE_TIMEOUT:-180}
 MIN_BATTERY=${NIGHT_SHIFT_MIN_BATTERY:-50}        # percent; on battery, preflight needs more than this
 LOCK=$ROOT/.lock                                  # held by the one live driver: one job per machine
 REF=$HERE/../references
-EVIDENCE=$HERE/../../../../engineering/pr-classify/references/evidence.md   # what a PR must carry to auto-merge
+EVIDENCE=$PEERS/pr-classify/references/evidence.md   # what a PR must carry to auto-merge
 CLAUDE_HOME=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
 # What the build session may do. Preflight's smoke call uses the same flags, so it proves the night's own setup.
 BUILD_FLAGS=(--permission-mode auto --strict-mcp-config --mcp-config '{"mcpServers":{}}'

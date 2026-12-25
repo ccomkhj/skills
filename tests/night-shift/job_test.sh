@@ -116,6 +116,20 @@ expect "result.md names the PR" grep -q "PR: https://github.com/o/r/pull/" "$J/r
 expect "one comment on the spec issue" [ "$(comments)" = 1 ]
 expect "the builder was told what a PR needs to auto-merge" grep -q "## Evidence" "$STUB/prompt"
 
+echo "== the driver finds pr-review and pr-classify in the repo and in a flat install"
+driver=$JOB
+for layout in "skills/in-progress/engineering skills/engineering" "flat flat"; do
+  read -r own peers <<<"$layout"; own=$STUB/layout/$own peers=$STUB/layout/$peers
+  mkdir -p "$own" "$peers/pr-review/scripts" "$peers/pr-classify/references"
+  cp -R "$(dirname "$driver")/.." "$own/night-submit"; cp "$STUB/bin/review-run" "$peers/pr-review/scripts/run.sh"
+  echo "evidence from $peers" > "$peers/pr-classify/references/evidence.md"
+  JOB=$own/night-submit/scripts/job.sh; new_job
+  (unset NIGHT_SHIFT_REVIEW; STUB_CLAUDE=pass run)
+  expect "${layout% *}: reviewed and ready" [ "$(state)" = ready ]
+  expect "${layout% *}: the builder got the evidence rules" grep -q "evidence from $peers" "$STUB/prompt"
+done
+JOB=$driver
+
 echo "== the gate merged it: merged"
 new_job
 STUB_CLAUDE=pass STUB_ACTIONS=merged run
