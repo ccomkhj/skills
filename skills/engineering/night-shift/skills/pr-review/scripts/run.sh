@@ -10,11 +10,12 @@
 #       (review required, stale); +1 = auto-merge in an observe-mode repo; rocket = merged by the gate; confused = the run failed.
 #       The review starts at once and CI runs beside it; the session's verdict waits for ci.json. A push while CI still
 #       runs supersedes the review: it stops, and the new head is reviewed instead.
-#       After the receipt, pr-classify's gate.sh --final decides from verdict.json, records the status and merges if allowed.
+#       After the receipt, pr-classify's gate.sh --final decides from verdict.json and reviewers.json, records the status and merges if allowed.
 # Run dir: $PR_REVIEW_HOME (default ~/.cache/pr-review)/<host>_<owner>_<repo>_<N>_<head12>/
 #          state, proc, session, session_started (epoch; absent if the session never started), pin.json,
 #          ci.json ({settled, checks}: written when CI finished, or settled=false when the wait ran out),
 #          eligibility.json (the gate before the review), verdict.json (the session's ledger), gate.json (the gate's decision),
+#          reviewers.json (who reviewed, from reviewers.sh once the session has ended; empty = not known, and the gate blocks),
 #          receipts_before (this head's verdict comments from earlier runs),
 #          claude.log, src/ (the checkout). Files are the record and stay. Every directory is scratch and is removed when done:
 #          a reviewer's own copies of the checkout run to gigabytes.
@@ -108,6 +109,7 @@ claimed=1
 # A failed run nobody retried keeps its checkout; after a week nobody will inspect it.
 find "$ROOT" -mindepth 2 -maxdepth 2 -type d -mtime +7 -exec rm -rf {} + 2>/dev/null || true
 rm -f "$dir/session_started" "$dir/ci.json"   # an earlier run's CI result must not release this verdict
+: > "$dir/reviewers.json"   # nor its reviewers vouch for it: if this run dies early, the gate finds a list it can't read
 echo running > "$dir/state"
 printf '%s\n%s\n' "$$" "$(proc_id $$)" > "$dir/proc"
 rmdir "$dir/reclaim" 2>/dev/null || true
@@ -182,12 +184,18 @@ rc=0
 wait "$session_pid" || rc=$?
 session_pid=""
 
+# Who reviewed, for the gate. The session could write the run dir, so a list it left there doesn't count, nor does the
+# session id in it: this script's own does.
+rm -f "$dir/reviewers.json"
+"$(dirname "$self")/reviewers.sh" "$dir" "$sid" > "$dir/reviewers.json" 2>>"$dir/gate.log" \
+  || log "could not list who reviewed, so the gate will not merge (see $dir/gate.log)"
+
 # Done means the receipt is on GitHub, not that the model says so: a clean exit without it is a failure,
 # and an error after it (the comment is published last) does not undo a published verdict.
 [[ -n $(receipts | grep -vxFf "$dir/receipts_before" || true) ]] \
   || die "no pr-review comment for $head on the PR; claude exited $rc (see $dir/claude.log)"
 (( rc == 0 )) || log "claude exited $rc after publishing; the receipt is on the PR, so the run counts"
-# The gate decides from verdict.json and live GitHub state, records the status, and merges only when the repo's policy allows.
+# The gate decides from verdict.json, reviewers.json and live GitHub state, records the status, and merges only when the repo's policy allows.
 # The session could write the run dir: a gate.json it left must never be read as the gate's.
 rm -f "$dir/gate.json"
 "$GATE" "$pr_url" "$head" "$dir" --final >>"$dir/gate.log" 2>&1 || die "the gate could not decide (see $dir/gate.log)"

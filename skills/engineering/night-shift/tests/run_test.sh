@@ -8,6 +8,7 @@ RUN=$(cd "$(dirname "$0")/../skills/pr-review/scripts" && pwd)/run.sh
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/bin"
 export T PATH=$T/bin:$PATH PR_REVIEW_HOME=$T/reviews PR_REVIEW_CI_GRACE=0 PR_REVIEW_CI_TIMEOUT=20 PR_REVIEW_CI_POLL=1 PR_REVIEW_GATE=$T/bin/gate
+export CLAUDE_CONFIG_DIR=$T/claude   # the stub session's subagent records, never yours
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 
 git init -q -b main "$T/origin"
@@ -33,6 +34,19 @@ dir=$(dirname "$PWD")
 mkdir -p "$dir/base/node_modules/x" "$dir/probe"; echo n > "$dir/candidates.md"
 echo "$CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS" > "$T/ceiling"
 [[ -f $T/fail ]] && exit 1
+# Runs only the classifier, then leaves another session's id and a list where everybody finished.
+if [[ -f $T/forge ]]; then
+  while [[ $1 != --session-id ]]; do shift; done
+  record() { # $1 session id, $2 reviewer
+    local d=$CLAUDE_CONFIG_DIR/projects/-src/$1/subagents; mkdir -p "$d"
+    echo "{\"description\": \"reviewer: $2\", \"finished\": true}" > "$d/agent-$2.meta.json"
+    echo '{"type": "assistant"}' > "$d/agent-$2.jsonl"
+  }
+  record "$2" classifier
+  for name in classifier standards spec breaker; do record forged $name; done
+  echo forged > "$dir/session"
+  echo '[{"name": "standards", "status": "finished"}]' > "$dir/reviewers.json"
+fi
 # Like the real one: reviews at once, decides once ci.json is there.
 if [[ -f $T/waits ]]; then
   echo $$ >> "$T/sessions"
@@ -40,10 +54,12 @@ if [[ -f $T/waits ]]; then
   cp "$dir/ci.json" "$T/ci_seen"
 fi
 touch "$T/receipt"
+[[ ! -f $T/fail_late ]]
 EOF
 cat > "$T/bin/gate" <<'EOF'
 #!/usr/bin/env bash
-[[ $4 == --pre ]] && echo '{}' > "$3/eligibility.json" || echo '{"class": "review-required", "merged": false}' > "$3/gate.json"
+if [[ $4 == --pre ]]; then echo '{}' > "$3/eligibility.json"
+else cp "$3/reviewers.json" "$T/gate_saw"; echo '{"class": "review-required", "merged": false}' > "$3/gate.json"; fi
 echo "gate: stub"
 EOF
 chmod +x "$T"/bin/*
@@ -73,6 +89,31 @@ echo "== checkouts abandoned over a week ago are removed, recent ones are not"
 expect "the old checkout is gone" [ ! -d "$old/src" ]
 expect "its record stays" [ -f "$old/state" ]
 expect "a recent checkout stays" [ -d "$new/src" ]
+
+echo "== the gate gets the reviewers run.sh found on disk, not the list the session left"
+touch "$T/forge"; rm -f "$T/receipt" "$T/gate_saw"; run --force; rc=$?
+saw() { jq -r --arg n "$1" '.[] | select(.name == $n) | .status' "$T/gate_saw"; }
+expect "exit 0" [ "$rc" = 0 ]
+expect "the reviewer that ran is finished" [ "$(saw classifier)" = finished ]
+expect "the ones that didn't are skipped" [ "$(saw standards) $(saw spec) $(saw breaker)" = "skipped skipped skipped" ]
+rm "$T/forge"
+
+echo "== a session that fails after its comment is posted is still a done review"
+touch "$T/fail_late"; rm -f "$T/receipt" "$T/gate_saw"; run --force; rc=$?
+expect "exit 0" [ "$rc" = 0 ]
+expect "state done" [ "$(cat "$dir/state")" = "done" ]
+expect "the log says the session failed" grep -q "claude exited 1 after publishing" "$T/out"
+expect "the gate decided, on this session's reviewers" [ "$(saw classifier)" = unknown ]
+rm "$T/fail_late"
+
+echo "== who reviewed can't be listed: the gate gets an empty list, never the session's"
+cp -R "$(dirname "$RUN")/../.." "$T/skills"; echo '{' > "$T/skills/pr-review/references/experts.json"
+touch "$T/forge"; rm -f "$T/receipt" "$T/gate_saw"
+"$T/skills/pr-review/scripts/run.sh" --force https://github.com/o/r/pull/7 > "$T/out" 2>&1; rc=$?
+expect "exit 0" [ "$rc" = 0 ]
+expect "the gate saw an empty file" [ -f "$T/gate_saw" -a ! -s "$T/gate_saw" ]
+expect "the log says so" grep -q "could not list who reviewed" "$T/out"
+rm "$T/forge"
 
 # Wait up to 15 s for a condition, so a slow machine does not fail the test.
 until_true() { local i; for ((i = 0; i < 150; i++)); do "$@" && return 0; sleep 0.1; done; return 1; }
@@ -115,5 +156,6 @@ rm -f "$T/receipt" "$T/sessions"; echo pending > "$T/ci"
 "$RUN" --force https://github.com/o/r/pull/7 > "$T/out" 2>&1 & pid=$!
 until_true sessions 1; kill "$pid"; wait "$pid" 2>/dev/null
 expect "no session is left" until_true stopped "$(cat "$T/sessions")"
+expect "and an earlier run's reviewers don't vouch for this one" [ -f "$dir2/reviewers.json" -a ! -s "$dir2/reviewers.json" ]
 
 (( fails == 0 )) && echo "all passed" || { echo "$fails failed"; exit 1; }
