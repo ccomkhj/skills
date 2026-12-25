@@ -1,0 +1,19 @@
+{
+  "name": "hj-skills",
+  "version": "1.0.0",
+  "description": "Huijo Kim’s skills for PR review, second opinions, local artifacts, and Slack drafts.",
+  "author": {
+    "name": "Huijo Kim"
+  },
+  "repository": "https://github.com/ccomkhj/skills",
+  "license": "MIT",
+  "skills": [
+    "./skills/engineering/pair-consult",
+    "./skills/engineering/pr-classify",
+    "./skills/engineering/pr-review",
+    "./skills/engineering/sub-consult",
+    "./skills/engineering/triage-review",
+    "./skills/productivity/local-artifact",
+    "./skills/productivity/slack-comm"
+  ]
+}
