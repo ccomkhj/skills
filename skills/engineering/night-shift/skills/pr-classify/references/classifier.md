@@ -9,8 +9,9 @@ Read [verdict.md](verdict.md) first. The PR's claims, its Evidence section inclu
 1. **Gather.**
    - Read the full diff, the spec and the repo's written rules (AGENTS.md, CLAUDE.md, CONTRIBUTING, ADRs). The spec is the file the caller hands over, else the issues the PR links, with any comment that carries a requirement. A spec source you can't reach is a gap.
    - Read `eligibility.json` if the caller gives one: the policy, size and protected paths gate.sh already found. Don't re-derive them.
-   - Look at which checks CI runs on this head. Don't wait for pending ones: report them as pending, the caller adds their result. Ignore the `pr-classify` status: it is a previous verdict, not CI.
-   - No test CI on this head, finished or running (a fresh PR takes a moment to list its checks, so read the workflows too) → run the full suite and typecheck at the pinned head. Re-run any failure at base. Use a throwaway copy unless the checkout is already disposable.
+   - For unattended pr-review, run the suite and typecheck locally at the pinned head. Only the final gate evaluates GitHub checks.
+   - For manual classification, report current CI results excluding `pr-classify`. If no test workflow covers this head, run the suite and typecheck locally.
+   - Re-run local failures at base. Use a throwaway copy unless the checkout is already disposable.
 2. **Build the ledger.** One row per spec requirement, written rule the diff touches, and risk. Start from the author's Evidence rows and re-run each command at the pinned head. Then add the risks the author missed and test them. A row you could not reproduce is `author` or `gap`, never `proven`.
 3. For broad or high-impact changes, use independent adversarial reviewers when available. Give each the pinned target and ask for a counterexample with expected and actual results. Verify their findings and your own.
 4. **Propose a class** per verdict.md and return the report below as your final message.

@@ -21,6 +21,26 @@
         "Run the real code, not a copy of its logic.",
         "Not your question: a called service that fails, hangs or runs twice, and access control."
       ]
+    },
+    {
+      "name": "operator",
+      "question": "What happens when a call fails, hangs, half-completes or runs twice?",
+      "pick_when": "Changes to external calls, durable writes, queues, jobs, retries, timeouts, locking or cleanup.",
+      "instructions": [
+        "Identify the side effect and what the caller expects to survive failure. Start at the boundary where work can succeed before acknowledgement.",
+        "Use local fakes and disposable state to simulate failure, timeout or duplicate delivery. Bound the wait and retry through the real caller. Never interrupt live services.",
+        "Compare persisted state, emitted effects and the caller's result with base. Show the lost or duplicate work, stranded resource or wrong success signal. Leave ordinary input errors to breaker."
+      ]
+    },
+    {
+      "name": "intruder",
+      "question": "Does the change preserve the documented access boundaries for data and actions?",
+      "pick_when": "Always for auth paths, including old names on renames. Also pick for changes to identity, permissions, tenant isolation or data visibility anywhere in the diff.",
+      "instructions": [
+        "Derive the expected allow and deny cases from the documented policy and existing authorization tests.",
+        "Use only isolated local unit tests with synthetic identities, resources and mocked dependencies. Check the allowed case alongside the denied case, including returned fields and recorded writes. Never probe deployed systems or use real credentials.",
+        "Compare the same policy assertions on base and head. Report a newly failing assertion with the role, resource scope and expected decision. Flag missing policy evidence as a gap."
+      ]
     }
   ]
 }

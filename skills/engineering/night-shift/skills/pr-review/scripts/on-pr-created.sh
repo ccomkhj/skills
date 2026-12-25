@@ -32,4 +32,4 @@ fi
 
 mkdir -p "$(dirname "$log")"
 (nohup "$run" "$urls" </dev/null >>"$log" 2>&1 &)
-say "reviewing $urls in a fresh background session (starts now, the verdict waits for CI); it lands as a PR comment. Log: $log"
+say "reviewing $urls in a fresh background session; it lands as a PR comment. Log: $log"

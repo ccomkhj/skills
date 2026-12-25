@@ -84,10 +84,15 @@ else
 fi
 (( lines <= max_lines )) || add owner size "$lines changed lines, above this repo's limit of $max_lines for an unattended merge"
 
+auth=false
 if files=$(api --paginate "repos/$slug/pulls/$number/files" -q '.[] | .filename, (.previous_filename // empty)' 2>/dev/null); then
   hits=()
   while IFS= read -r f; do
     [[ -n $f ]] || continue
+    # GitHub includes both names on renames. Match path tokens, including authMiddleware.
+    if [[ $f =~ (^|[./_-])(auth|Auth|AUTH|oauth|OAuth|OAUTH|rbac|RBAC|acl|ACL|permissions?|Permissions?)(entication|orization|n|z|2)?([./_-]|[A-Z]|$) ]]; then
+      auth=true
+    fi
     for p in "${protected[@]}"; do
       # shellcheck disable=SC2053  # the right side is a glob on purpose; * also matches /
       if [[ $f == $p ]]; then hits+=("$f"); break; fi
@@ -151,7 +156,7 @@ unreviewed() {
     return
   fi
   # Disk says who ran. Only the session can say why it left an expert out, so both lists count and must agree.
-  jq -nr --slurpfile experts "$EXPERTS" --slurpfile disk "$dir/reviewers.json" --slurpfile v "$dir/verdict.json" "$ROWS"'
+  jq -nr --argjson auth "$auth" --slurpfile experts "$EXPERTS" --slurpfile disk "$dir/reviewers.json" --slurpfile v "$dir/verdict.json" "$ROWS"'
     def row($name): map(select(.name == $name))
       | if length == 1 then .[0] else {status: (if length == 0 then "missing" else "listed twice" end)} end;
     if ($experts | length) == 1 and ($disk | length) == 1 and ($disk[0] | rows)
@@ -162,7 +167,7 @@ unreviewed() {
     | .name as $name | ($disk[0] | row($name)) as $ran | ($v[0].reviewers | row($name)) as $said
     | if $ran.status != $said.status then "reviewer \($name) is \($said.status) in the verdict and \($ran.status) on disk"
       elif $ran.status == "finished" then empty
-      elif .expert and $ran.status == "skipped" then
+      elif .expert and ($auth and $name == "intruder" | not) and $ran.status == "skipped" then
         if $said.why | type == "string" and test("\\S") then empty else "reviewer \($name) was skipped without a reason" end
       else "reviewer \($name) did not finish (\($ran.status))" end'
 }

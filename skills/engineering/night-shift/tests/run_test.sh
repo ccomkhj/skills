@@ -7,7 +7,7 @@ set -uo pipefail
 RUN=$(cd "$(dirname "$0")/../skills/pr-review/scripts" && pwd)/run.sh
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/bin"
-export T PATH=$T/bin:$PATH PR_REVIEW_HOME=$T/reviews PR_REVIEW_CI_GRACE=0 PR_REVIEW_CI_TIMEOUT=20 PR_REVIEW_CI_POLL=1 PR_REVIEW_GATE=$T/bin/gate
+export T PATH=$T/bin:$PATH PR_REVIEW_HOME=$T/reviews PR_REVIEW_HEAD_POLL=1 PR_REVIEW_GATE=$T/bin/gate
 export CLAUDE_CONFIG_DIR=$T/claude   # the stub session's subagent records, never yours
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 
@@ -22,7 +22,7 @@ cat > "$T/bin/gh" <<'EOF'
 case "$1 $2" in
   "pr view") h=$(cat "$T/head" 2>/dev/null || echo "$H")
     if [[ $* == *baseRefOid* ]]; then echo "$h $B"; elif [[ $* == *headRefOid* ]]; then echo "$h"; else echo "https://github.com/o/r/pull/7 7 main"; fi ;;
-  "pr checks") b=$(cat "$T/ci" 2>/dev/null || echo pass); echo "[{\"name\": \"test\", \"bucket\": \"$b\"}]" ;;
+  "pr checks") touch "$T/queried"; exit 1 ;;
   "repo clone") git clone -q --no-checkout "$T/origin" "$4" ;;
   api*) [[ $* == *issues/7/comments* && -f $T/receipt ]] && echo RECEIPT; true ;;
 esac
@@ -47,11 +47,9 @@ if [[ -f $T/forge ]]; then
   echo forged > "$dir/session"
   echo '[{"name": "standards", "status": "finished"}]' > "$dir/reviewers.json"
 fi
-# Like the real one: reviews at once, decides once ci.json is there.
 if [[ -f $T/waits ]]; then
   echo $$ >> "$T/sessions"
-  until [[ -f $dir/ci.json ]]; do sleep 0.1; done
-  cp "$dir/ci.json" "$T/ci_seen"
+  while [[ -f $T/waits ]]; do sleep 0.1; done
 fi
 touch "$T/receipt"
 [[ ! -f $T/fail_late ]]
@@ -120,24 +118,13 @@ until_true() { local i; for ((i = 0; i < 150; i++)); do "$@" && return 0; sleep 
 sessions() { [ "$(grep -c . "$T/sessions" 2>/dev/null)" = "$1" ]; }
 stopped() { ! kill -0 "$1" 2>/dev/null; }
 
-echo "== the review starts while CI runs, and decides on the finished result"
+echo "== review publishes independently of CI"
 expect "the session may outlive its background agents" [ "$(cat "$T/ceiling")" = 0 ]
-touch "$T/waits"; rm -f "$T/receipt"; echo pending > "$T/ci"
-run --force & pid=$!
-expect "the session runs while CI is pending" until_true sessions 1
-sleep 2
-expect "no CI result and no receipt yet" [ ! -f "$dir/ci.json" -a ! -f "$T/receipt" ]
-echo fail > "$T/ci"; wait "$pid"; rc=$?
-expect "exit 0" [ "$rc" = 0 ]
-expect "the session saw the final, red result" [ "$(jq -r '"\(.settled) \(.checks[0].bucket)"' "$T/ci_seen")" = "true fail" ]
+expect "the runner never queried checks" [ ! -e "$T/queried" ]
+expect "no CI snapshot" [ ! -e "$dir/ci.json" ]
 
-echo "== CI that never finishes releases the verdict as unsettled"
-rm -f "$T/receipt"; echo pending > "$T/ci"
-PR_REVIEW_CI_TIMEOUT=1 run --force; rc=$?
-expect "exit 0" [ "$rc" = 0 ]
-expect "settled is false" [ "$(jq -r '"\(.settled) \(.checks[0].bucket)"' "$T/ci_seen")" = "false pending" ]
-
-echo "== a push while CI runs stops the review and starts one on the new head"
+echo "== a push during review restarts on the new head"
+touch "$T/waits"
 git -C "$T/origin" checkout -q --detach "$H"; git -C "$T/origin" commit -q --allow-empty -m fix; H2=$(git -C "$T/origin" rev-parse HEAD)
 rm -f "$T/receipt" "$T/sessions"
 run --force & pid=$!
@@ -145,14 +132,14 @@ until_true sessions 1; first=$(cat "$T/sessions")
 git -C "$T/origin" update-ref refs/pull/7/head "$H2"; echo "$H2" > "$T/head"
 expect "a second session starts" until_true sessions 2
 expect "the first one is gone" stopped "$first"
-echo pass > "$T/ci"; wait "$pid"; rc=$?
+rm "$T/waits"; wait "$pid"; rc=$?
 dir2=$PR_REVIEW_HOME/github.com_o_r_7_${H2:0:12}
 expect "exit 0" [ "$rc" = 0 ]
 expect "the old head is superseded, without its checkout" [ "$(cat "$dir/state") $(dirs)" = "superseded 0" ]
 expect "the new head is done" [ "$(cat "$dir2/state")" = done ]
 
 echo "== stopping the runner stops its session"
-rm -f "$T/receipt" "$T/sessions"; echo pending > "$T/ci"
+rm -f "$T/receipt" "$T/sessions"; touch "$T/waits"
 "$RUN" --force https://github.com/o/r/pull/7 > "$T/out" 2>&1 & pid=$!
 until_true sessions 1; kill "$pid"; wait "$pid" 2>/dev/null
 expect "no session is left" until_true stopped "$(cat "$T/sessions")"

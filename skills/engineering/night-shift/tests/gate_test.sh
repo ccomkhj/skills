@@ -140,7 +140,7 @@ expect "a reviewer with an unknown status word" eval 'mal ".reviewers += [{name:
 
 echo "== every row proven, but a reviewer didn't finish: never merges, and the reason names it"
 blocks() { gate --final; [ "$(cls)" = review-required ] && ! merged && has owner "$1"; }
-for name in classifier standards spec breaker; do
+for name in classifier standards spec breaker operator intruder; do
   for status in failed unknown; do
     fixture; both $name ".status = \"$status\" | .why = \"it says why\""
     expect "$name $status" blocks "reviewer $name did not finish ($status)"
@@ -154,6 +154,16 @@ for name in classifier standards spec; do
 done
 
 echo "== an expert may be left out, with a reason"
+skip_intruder() { fixture; both intruder '.status = "skipped"'; said intruder '.why = "no access changes"'; }
+skip_intruder
+gate --final
+expect "ordinary paths allow a justified skip" merged
+for path in src/auth/login.ts src/permissions.py src/authMiddleware.ts src/oauth2/token.go; do
+  skip_intruder
+  put repos/o/r/pulls/7/files "[{\"filename\":\"src/new.ts\",\"previous_filename\":\"$path\"}]"
+  expect "cannot skip intruder on $path" blocks "reviewer intruder did not finish (skipped)"
+done
+
 fixture; both breaker '.status = "skipped"'; said breaker '.why = "only a README changed"'; gate --final
 expect "skipped with a reason → merged" eval '[ "$(cls)" = auto-merge ] && merged'
 for why in 'del(.why)' '.why = ""' '.why = " \n"' '.why = null' '.why = 1'; do
@@ -186,8 +196,8 @@ cp -R "$SKILLS" "$T/skills"; mkdir "$T/installed"; ln -s "$T/skills/pr-classify"
 real=$GATE GATE=$T/installed/pr-classify/scripts/gate.sh experts=$T/skills/pr-review/references/experts.json
 fixture; gate --final
 expect "all finished → merged" merged
-jq '.experts += [{name: "operator"}]' "$experts" > "$T/v"; mv "$T/v" "$experts"; fixture
-expect "an expert added to the file is required at once" blocks "reviewer operator did not finish (missing)"
+jq '.experts += [{name: "extra"}]' "$experts" > "$T/v"; mv "$T/v" "$experts"; fixture
+expect "an expert added to the file is required at once" blocks "reviewer extra did not finish (missing)"
 for bad in '' 'null' '[]' '{' '{"always": [], "experts": []}' '{"experts": []}' '{"always": ["classifier"]}' '{"always": ["classifier"], "experts": ["breaker"]}'; do
   fixture; printf '%s' "$bad" > "$experts"
   expect "experts.json: '$bad'" blocks "who reviewed can't be read"
