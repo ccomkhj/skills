@@ -47,7 +47,7 @@ fixture() {
   put repos/o/r/commits/$B/status '{"statuses": []}'
   put repos/o/r/branches/main '{"protection": {"required_status_checks": {"contexts": ["test"]}}}'
   policy '{"mode": "merge"}'
-  jq '[(.always[], .experts[].name) | {name: ., status: "finished"}]' "$SKILLS/pr-review/references/experts.json" > "$T/run/reviewers.json"
+  jq '[.experts[].name | {name: ., status: "finished"}]' "$SKILLS/pr-review/references/experts.json" > "$T/run/reviewers.json"
   jq -n --arg h $H --slurpfile r "$T/run/reviewers.json" '{head: $h, stale: false, class: "auto-merge", spec: {source: "issue #3", written_before_pr: true},
     ledger: [{kind: "spec", claim: "export writes one file per document", required: "E3", proof: "E3", result: "proven", evidence: "ran it"},
              {kind: "risk", claim: "old exports still open", required: "E3", proof: "E4", result: "proven", evidence: "ran app"}],
@@ -140,7 +140,7 @@ expect "a reviewer with an unknown status word" eval 'mal ".reviewers += [{name:
 
 echo "== every row proven, but a reviewer didn't finish: never merges, and the reason names it"
 blocks() { gate --final; [ "$(cls)" = review-required ] && ! merged && has owner "$1"; }
-for name in classifier standards spec breaker operator intruder scaler migrator; do
+for name in standards spec breaker operator intruder scaler migrator; do
   for status in failed unknown; do
     fixture; both $name ".status = \"$status\" | .why = \"it says why\""
     expect "$name $status" blocks "reviewer $name did not finish ($status)"
@@ -148,12 +148,15 @@ for name in classifier standards spec breaker operator intruder scaler migrator;
   fixture; both $name empty
   expect "$name in neither list" blocks "reviewer $name did not finish (missing)"
 done
-for name in classifier standards spec; do
-  fixture; both $name '.status = "skipped" | .why = "the diff is small"'
-  expect "$name skipped, whatever the reason" blocks "reviewer $name did not finish (skipped)"
-done
 
-echo "== an expert may be left out, with a reason"
+echo "== any reviewer may be left out, with a reason"
+for name in standards spec breaker operator scaler migrator; do
+  fixture; both $name '.status = "skipped"'
+  expect "$name skipped without a reason" blocks "reviewer $name was skipped without a reason"
+done
+fixture; verdict '.reviewers[] |= (.status = "skipped" | .why = "one word in a README")'; cp "$T/run/verdict.json" "$T/v"
+jq '.reviewers' "$T/v" > "$T/run/reviewers.json"; gate --final
+expect "all skipped with reasons → merged" eval '[ "$(cls)" = auto-merge ] && merged'
 skip_intruder() { fixture; both intruder '.status = "skipped"'; said intruder '.why = "no access changes"'; }
 skip_intruder
 gate --final
@@ -189,7 +192,7 @@ for bad in '' 'null' '[' '{}' '["classifier"]' '[{"name": "classifier"}]'; do
   expect "reviewers.json: '$bad'" blocks "who reviewed can't be read"
 done
 fixture; echo '[]' > "$T/run/reviewers.json"
-expect "reviewers.json: '[]'" blocks "reviewer classifier is finished in the verdict and missing on disk"
+expect "reviewers.json: '[]'" blocks "reviewer standards is finished in the verdict and missing on disk"
 
 echo "== the reviewers come from pr-review's experts.json beside the gate, found through the install link"
 cp -R "$SKILLS" "$T/skills"; mkdir "$T/installed"; ln -s "$T/skills/pr-classify" "$T/installed/pr-classify"
@@ -198,7 +201,7 @@ fixture; gate --final
 expect "all finished → merged" merged
 jq '.experts += [{name: "extra"}]' "$experts" > "$T/v"; mv "$T/v" "$experts"; fixture
 expect "an expert added to the file is required at once" blocks "reviewer extra did not finish (missing)"
-for bad in '' 'null' '[]' '{' '{"always": [], "experts": []}' '{"experts": []}' '{"always": ["classifier"]}' '{"always": ["classifier"], "experts": ["breaker"]}'; do
+for bad in '' 'null' '[]' '{' '{"experts": []}' '{"experts": ["breaker"]}' '{"experts": [{}]}'; do
   fixture; printf '%s' "$bad" > "$experts"
   expect "experts.json: '$bad'" blocks "who reviewed can't be read"
 done

@@ -10,8 +10,9 @@
 # mergeable flags, size, changed files, the checks on the head (and on the base for any that fail), the checks the base
 # branch requires, and the repo policy .claude/auto-merge.json read from that live base, so a PR can't loosen its own gate.
 # From the run dir it reads verdict.json, pr-review's ledger, and reviewers.json, the list of who reviewed that pr-review's
-# run.sh takes from disk once the session has ended. It checks every field it relies on. Which reviewers must have
-# finished comes from pr-review's experts.json beside this skill, so a reviewer that died can't pass as "found nothing".
+# run.sh takes from disk once the session has ended. It checks every field it relies on. Every reviewer in
+# pr-review's experts.json beside this skill must have finished or been skipped with a reason, so one that died can't pass
+# as "found nothing".
 #
 # Writes {head, class, mode, merged, reasons: [{by: author|owner, kind, text}], notes: [...]}.
 #   by=author: the PR's author can clear it with a commit (a fix, a test, evidence). by=owner: it needs a person.
@@ -155,19 +156,17 @@ unreviewed() {
       (.[] | select(.status != "finished") | "reviewer \(.name) did not finish (\(.status))")' "$dir/verdict.json"
     return
   fi
-  # Disk says who ran. Only the session can say why it left an expert out, so both lists count and must agree.
+  # Disk says who ran. Only the session can say why it left one out, so both lists count and must agree.
   jq -nr --argjson auth "$auth" --slurpfile experts "$EXPERTS" --slurpfile disk "$dir/reviewers.json" --slurpfile v "$dir/verdict.json" "$ROWS"'
     def row($name): map(select(.name == $name))
       | if length == 1 then .[0] else {status: (if length == 0 then "missing" else "listed twice" end)} end;
     if ($experts | length) == 1 and ($disk | length) == 1 and ($disk[0] | rows)
-      and ($experts[0] | (.always | type == "array" and length > 0 and all(type == "string"))
-        and (.experts | type == "array" and all(type == "object" and (.name | type == "string")))) then $experts[0]
+      and ($experts[0].experts | type == "array" and length > 0 and all(type == "object" and (.name | type == "string"))) then $experts[0]
     else error("malformed") end
-    | (.always[] | {name: ., expert: false}), (.experts[] | {name, expert: true})
-    | .name as $name | ($disk[0] | row($name)) as $ran | ($v[0].reviewers | row($name)) as $said
+    | .experts[].name as $name | ($disk[0] | row($name)) as $ran | ($v[0].reviewers | row($name)) as $said
     | if $ran.status != $said.status then "reviewer \($name) is \($said.status) in the verdict and \($ran.status) on disk"
       elif $ran.status == "finished" then empty
-      elif .expert and ($auth and $name == "intruder" | not) and $ran.status == "skipped" then
+      elif ($auth and $name == "intruder" | not) and $ran.status == "skipped" then
         if $said.why | type == "string" and test("\\S") then empty else "reviewer \($name) was skipped without a reason" end
       else "reviewer \($name) did not finish (\($ran.status))" end'
 }

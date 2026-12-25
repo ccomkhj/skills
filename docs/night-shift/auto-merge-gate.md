@@ -162,6 +162,16 @@ Seventeen replays of 12 real PRs from a private repo, nothing posted: five on 0.
 
 **Remaining risk.** The reviewer, not the gate, judges whether the spec predates the PR, and an author can write criteria just before opening it. The reviewer also sets the level of proof a row needs. The one PR that would have auto-merged needed E4 in two earlier runs and E3 in the last, where the proof was two simulated runs per side. A replay sees later history and today's issue text, so it can flatter the reviewer. The replays on 0.5.1 and 0.6.0 also kept reviewers from starting Claude for their own tests, so some gaps there may be the setup's fault.
 
+## Changed in pr-review 2.5.0: a simpler review
+
+| Before | Now | Why |
+|---|---|---|
+| Classifier, standards and spec subagents always ran, plus experts by diff | The session is the classifier and picks every subagent from experts.json, with a reason for each it leaves out | A one-word README fix doesn't need three readings |
+| run.sh took over dead runs through its own protocol and hid old comments | A pid file | The log of 61 reviews shows no takeover. Restarting on a push stays: it first fired on the PR that was about to remove it |
+| Intruder asked only about documented access boundaries | It also covers injection, secrets, server-side requests and the rest of a [security checklist](../../skills/engineering/pr-review/references/checklists/security.md) | No expert looked for them. The list is a copy, not a skill run from another repo, which would bring its own agents and output format and could change under us |
+
+The cost: an auto-merge can now rest on the session's reading alone, if it gives reasons for skipping everyone. Only intruder can't be skipped, when an auth path changed.
+
 ## Not done yet
 
 - No real unattended merge has happened. Every repo is in observe mode. The gate is proven on stubs (`tests/night-shift/gate_test.sh`) and read-only against the 8 real PRs above.
