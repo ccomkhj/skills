@@ -8,6 +8,8 @@ Each folder is one skill: a `SKILL.md` (what the agent reads) plus optional `ref
 
 Code work: second opinions, reviews, PRs, and long unattended builds.
 
+<img src="./docs/demos/loops.gif" alt="long-haul: every try is measured against the best so far; after two misses in a row it goes back to the original code with a new idea" width="49%"> <img src="./docs/demos/database.gif" alt="to-dbml: a draft that points to a table that does not exist is refused, and nothing is saved" width="49%">
+
 | Skill | Version | Description |
 |-------|---------|-------------|
 | [pair-consult](./pair-consult) | 2.0.0 | Second opinion from the other CLI: you propose, a headless Codex/Claude reviewer critiques it cold (review → respond → re-review), then you decide |
@@ -49,6 +51,8 @@ Submit a job in the evening; by morning one PR exists, built unattended by pstac
 
 Five stages for a PM working on an existing Next.js/React app. Each runs alone; together they share one record in `.productbridge/<ID>/`.
 
+<img src="./docs/demos/product-design.gif" alt="product-bridge: a direction can be approved by you and still not be tested with a customer" width="640">
+
 | Skill | Description |
 |-------|-------------|
 | [pb-define-problem](./product-bridge/skills/pb-define-problem) | 1. Problem brief: observations, hypotheses and assumptions kept apart |
@@ -60,6 +64,8 @@ Five stages for a PM working on an existing Next.js/React app. Each runs alone; 
 ## Productivity
 
 Writing, diagrams and sharing.
+
+<img src="./docs/demos/writing.gif" alt="humanizer: marks the phrases that only sound good, then rewrites 40 words as 21" width="49%"> <img src="./docs/demos/utilities.gif" alt="excalidraw-diagram: writes the drawing as data, renders it, looks at it and fixes what overlaps" width="49%">
 
 | Skill | Version | Description |
 |-------|---------|-------------|
@@ -73,6 +79,8 @@ Writing, diagrams and sharing.
 
 Understand a system or a concept, or question an idea before acting on it.
 
+<img src="./docs/demos/framing.gif" alt="deassemble: the manual says every skill is linked; the run shows 60 links and 5 skills left out" width="640">
+
 | Skill | Version | Description |
 |-------|---------|-------------|
 | [ai-tutorial](./ai-tutorial) | 1.6.0 | Teach an AI/ML concept or connected system as an interactive HTML lesson or walkthrough. `/ai-tutorial <concept>` |
@@ -84,6 +92,8 @@ Understand a system or a concept, or question an idea before acting on it.
 ## Agent setup
 
 Keep skills, context and `AGENTS.md` in shape.
+
+<img src="./docs/demos/hygiene.gif" alt="manage-context: 37,273 tokens before you type, split by category, and the 68% you can change" width="640">
 
 | Skill | Version | Description |
 |-------|---------|-------------|
