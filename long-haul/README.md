@@ -1,7 +1,7 @@
 # long-haul
 
 A five-skill plugin that drives **one** agent relentlessly toward a verifiable
-goal over the long horizon — the solo cousin of `dual-haul`. No race; the
+goal over the long horizon. The
 leverage is the **explore/exploit** discipline and a **ratcheting incumbent**
 that keep a long, unattended run from drifting.
 
