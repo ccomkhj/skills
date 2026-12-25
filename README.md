@@ -4,11 +4,13 @@ My personal [Agent Skills](https://docs.claude.com/en/docs/claude-code/skills) f
 
 Each folder is one skill: a `SKILL.md` (what the agent reads) plus optional `references/`, `scripts/` and `agents/`. Three folders, `long-haul`, `product-bridge` and `night-shift`, are **plugins** that bundle several skills under `skills/`. Full details are in each `SKILL.md`.
 
+Click a GIF to watch its one-minute video, with sound.
+
 ## Engineering
 
 Code work: second opinions, reviews, PRs, and long unattended builds.
 
-<img src="./docs/demos/loops.gif" alt="long-haul: every try is measured against the best so far; after two misses in a row it goes back to the original code with a new idea" width="49%"> <img src="./docs/demos/database.gif" alt="to-dbml: a draft that points to a table that does not exist is refused, and nothing is saved" width="49%">
+<a href="https://github.com/user-attachments/assets/60e8d347-97ac-41fa-82bb-eaa5f801a00d"><img src="./docs/demos/loops.gif" alt="long-haul: every try is measured against the best so far; after two misses in a row it goes back to the original code with a new idea" width="49%"></a> <a href="https://github.com/user-attachments/assets/9687dd91-0055-429c-9b5e-748a0a6c3051"><img src="./docs/demos/database.gif" alt="to-dbml: a draft that points to a table that does not exist is refused, and nothing is saved" width="49%"></a>
 
 | Skill | Version | Description |
 |-------|---------|-------------|
@@ -51,7 +53,7 @@ Submit a job in the evening; by morning one PR exists, built unattended by pstac
 
 Five stages for a PM working on an existing Next.js/React app. Each runs alone; together they share one record in `.productbridge/<ID>/`.
 
-<img src="./docs/demos/product-design.gif" alt="product-bridge: a direction can be approved by you and still not be tested with a customer" width="640">
+<a href="https://github.com/user-attachments/assets/51ac111c-10b4-46dc-a089-ff08b5f9c482"><img src="./docs/demos/product-design.gif" alt="product-bridge: a direction can be approved by you and still not be tested with a customer" width="640"></a>
 
 | Skill | Description |
 |-------|-------------|
@@ -65,7 +67,7 @@ Five stages for a PM working on an existing Next.js/React app. Each runs alone; 
 
 Writing, diagrams and sharing.
 
-<img src="./docs/demos/writing.gif" alt="humanizer: marks the phrases that only sound good, then rewrites 40 words as 21" width="49%"> <img src="./docs/demos/utilities.gif" alt="excalidraw-diagram: writes the drawing as data, renders it, looks at it and fixes what overlaps" width="49%">
+<a href="https://github.com/user-attachments/assets/6ae7fc0a-6fab-4a25-beda-51be92ec8f36"><img src="./docs/demos/writing.gif" alt="humanizer: marks the phrases that only sound good, then rewrites 40 words as 21" width="49%"></a> <a href="https://github.com/user-attachments/assets/134bfcfe-3f39-4cbb-95ee-b62654480e7b"><img src="./docs/demos/utilities.gif" alt="excalidraw-diagram: writes the drawing as data, renders it, looks at it and fixes what overlaps" width="49%"></a>
 
 | Skill | Version | Description |
 |-------|---------|-------------|
@@ -79,7 +81,7 @@ Writing, diagrams and sharing.
 
 Understand a system or a concept, or question an idea before acting on it.
 
-<img src="./docs/demos/framing.gif" alt="deassemble: the manual says every skill is linked; the run shows 60 links and 5 skills left out" width="640">
+<a href="https://github.com/user-attachments/assets/2e2f5695-c31b-4367-a156-970a0442cd69"><img src="./docs/demos/framing.gif" alt="deassemble: the manual says every skill is linked; the run shows 60 links and 5 skills left out" width="640"></a>
 
 | Skill | Version | Description |
 |-------|---------|-------------|
@@ -93,7 +95,7 @@ Understand a system or a concept, or question an idea before acting on it.
 
 Keep skills, context and `AGENTS.md` in shape.
 
-<img src="./docs/demos/hygiene.gif" alt="manage-context: 37,273 tokens before you type, split by category, and the 68% you can change" width="640">
+<a href="https://github.com/user-attachments/assets/99170dc1-c5d3-4e49-88ac-052c0eef2ad4"><img src="./docs/demos/hygiene.gif" alt="manage-context: 37,273 tokens before you type, split by category, and the 68% you can change" width="640"></a>
 
 | Skill | Version | Description |
 |-------|---------|-------------|
