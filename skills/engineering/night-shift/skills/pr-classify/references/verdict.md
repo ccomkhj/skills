@@ -56,6 +56,7 @@ All must hold. The first column is what gate.sh checks.
 | verdict | A verdict for exactly the live head, not stale, and well-formed: every field the gate reads has the right type and value. A malformed ledger is review required, never skipped |
 | spec | The PR has a spec from before it: an issue or spec file it links or names, with the requirements written before the PR was opened, whoever on the team wrote them. Text the author added later, or a PR body, describes what was built, so matching against it proves nothing. Dates that can't be established count as later |
 | ledger | Every row is `proven` at or above its required level, and at least one `spec` row exists |
+| reviewers | Every reviewer that always runs finished, and so did every expert, unless the review left it out and says why. The review's report and run.sh's list from disk must agree. A verdict written by hand needs a finished classifier, and no listed reviewer unfinished |
 | issues | None, at any risk. A low issue is cheap to fix before merge and easy to forget after |
 | reasons | The reviewer named none |
 | checks | Every required check (branch protection or ruleset) reported green on the head, and every other check finished green. A failure is excused only when the same check fails on the base too and is not required |

@@ -12,7 +12,7 @@ The comment is posted from a person's account, so its first visible line names t
 ### <🚀 Auto-merge | 👀 Review required> · `<sha7>`
 <1 sentence: auto-merge → what was proven; review required → what stops it>
 
-**Reviewers:** classifier <finished | failed (<why>) | skipped (<why>) | unknown (<why>)> · standards <same> · spec <same>
+**Reviewers:** classifier <finished | failed (<why>) | skipped (<why>) | unknown (<why>)> · standards <same> · spec <same> · <each expert> <same; skipped (<the reason in this diff>)>
 
 <review required only>
 **To auto-merge**
