@@ -140,7 +140,7 @@ expect "a reviewer with an unknown status word" eval 'mal ".reviewers += [{name:
 
 echo "== every row proven, but a reviewer didn't finish: never merges, and the reason names it"
 blocks() { gate --final; [ "$(cls)" = review-required ] && ! merged && has owner "$1"; }
-for name in classifier standards spec breaker operator intruder; do
+for name in classifier standards spec breaker operator intruder scaler migrator; do
   for status in failed unknown; do
     fixture; both $name ".status = \"$status\" | .why = \"it says why\""
     expect "$name $status" blocks "reviewer $name did not finish ($status)"

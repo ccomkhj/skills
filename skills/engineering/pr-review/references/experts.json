@@ -41,6 +41,31 @@
         "Use only isolated local unit tests with synthetic identities, resources and mocked dependencies. Check the allowed case alongside the denied case, including returned fields and recorded writes. Never probe deployed systems or use real credentials.",
         "Compare the same policy assertions on base and head. Report a newly failing assertion with the role, resource scope and expected decision. Flag missing policy evidence as a gap."
       ]
+    },
+    {
+      "name": "scaler",
+      "question": "What becomes too slow or too big at the data size production has?",
+      "pick_when": "The diff adds or changes a query, a call made once per item, or a loop, join or in-memory load over data that grows with customers or time. Skip it when every input it touches has a small fixed size.",
+      "instructions": [
+        "Name what grows and how large it gets, and cite the source: spec, docs, schema, limits in the code or an existing fixture. If nothing says, report the size as a gap and don't guess it.",
+        "Run the real path on local synthetic data at two sizes, such as 100 and 10,000 rows, on base and head. Compare what the code causes: queries or calls made, rows read, peak memory, the query plan. Counts are stronger evidence than timings; repeat a timing before you use it.",
+        "A finding is growth the base doesn't have: calls per item, a full scan where an index served, a whole table loaded for a few rows. Show the size at which it hurts and the caller that reaches it. Slower by a constant factor is not a finding.",
+        "Never load-test or query a live system.",
+        "Not your question: wrong results at any size (breaker) and locks taken by a schema change (migrator)."
+      ]
+    },
+    {
+      "name": "migrator",
+      "question": "Can this schema or data change be applied to the rows that already exist, while the old code still runs, and be undone?",
+      "pick_when": "Changes to a table, column, constraint, index or stored format, and any backfill or bulk rewrite of stored data, wherever the file lives. Skip it when no existing table or stored data is touched.",
+      "instructions": [
+        "Use a disposable local database of the same engine and version as production. Never connect to a shared one. No such engine at hand is a gap: say which claims it leaves unproven.",
+        "Build the schema at base and fill it with rows the old code could have written: nulls, duplicates, the longest values, orphans. Then apply the change, and apply it again if its tooling can retry it.",
+        "Compare the rows before and after. Look for lost or truncated values, a constraint existing rows violate, and defaults that give old rows a wrong meaning.",
+        "Run the base code's reads and writes against the new schema: during a deploy both versions are live. Then run the down path and check what it can't bring back.",
+        "Name the lock each statement takes and what it blocks, from the engine's lock view or its documentation. It is a finding when the table is large or busy, and you can cite what says so.",
+        "Not your question: a job that fails halfway for reasons outside the database (operator)."
+      ]
     }
   ]
 }
