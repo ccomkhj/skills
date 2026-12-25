@@ -30,7 +30,7 @@ The comment is posted from a person's account, so its first visible line names t
 | | Must hold | Proof | Result |
 |---|---|---|---|
 | 1 | <spec, rule or risk, as an outcome for users or data, ≤ 12 words> | <read source | traced | ran code | ran app | unproven> | <✅ | ☑️ | 🙋 | ⚠️ | ❌> <≤ 10 words> |
-| ✓ | Checks | <CI | local run | none> | <✅ | ⚠️ | ❌> <≤ 10 words> |
+| ✓ | Checks | <local run | none> | <✅ | ⚠️ | ❌> <≤ 10 words> |
 
 | | Risk | Where | Issue | Found by |
 |---|---|---|---|---|

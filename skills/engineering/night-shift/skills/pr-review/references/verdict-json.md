@@ -16,7 +16,7 @@ Written to `<run dir>/verdict.json` before publishing. It is the ledger [gate.sh
   "issues": [{"risk": "high | medium | low", "where": "path:line", "title": "...", "evidence": "...", "found_by": ["classifier", "main agent"]}],
   "reasons": [{"by": "author | owner", "kind": "issue | evidence | spec | decision | checks | scope", "text": "..."}],
   "follow_ups": ["<what is left after the merge or about the past, and who does it>"],
-  "failed_checks": ["<name of each check that fails because of this PR>"]
+  "failed_checks": ["<name of each local check that fails because of this PR>"]
 }
 ```
 
@@ -30,7 +30,6 @@ Written to `<run dir>/verdict.json` before publishing. It is the ledger [gate.sh
 - `found_by` names everyone who found the issue:
   - A name from experts.json, such as `classifier` or `breaker`: that reviewer subagent.
   - `main agent`: this session's own reading.
-  - `CI`: a failing check.
 - A reviewer subagent may be in `found_by` only when its status is `finished`. If you did its reading yourself, the credit is `main agent`.
 - gate.sh rejects an auto-merge unless every reviewer finished, or is an expert skipped with a `why`. It compares `reviewers` with `<run dir>/reviewers.json`, which run.sh takes from disk after the session ends. It doesn't read `found_by`.
 - Written by hand (`/pr-classify` where pr-review can't run), there are no records to list. Write only who reviewed: `reviewers` is `[{"name": "classifier", "status": "finished"}]` once its report is in, and `found_by` is `["classifier"]`, or `["main agent"]` for what your own session found.
