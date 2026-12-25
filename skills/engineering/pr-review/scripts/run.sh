@@ -8,7 +8,7 @@
 # Post: exit 0 = done, or skipped because this head is already running or done; exit 1 = failed, its checkout kept a week.
 #       The PR carries one reaction: eyes = running, or a person has to look; +1 = auto-merge in an observe-mode repo;
 #       rocket = merged by the gate; confused = failed.
-#       A push during the review is not followed: that verdict is stale, so run again for the new head.
+#       A push during the review stops it and starts over on the new head.
 # Run dir: $PR_REVIEW_HOME (default ~/.cache/pr-review)/<host>_<owner>_<repo>_<N>_<head12>/
 #          state, pid (while running), session, session_started (epoch), pin.json, eligibility.json (the gate before the review),
 #          verdict.json (the session's ledger), reviewers.json (who really reviewed), gate.json (the decision), claude.log, gate.log.
@@ -99,7 +99,21 @@ log "reviewing $head in $dir (session $sid; open with: claude --resume $sid)"
                         "Bash(gh pr review *)" "Bash(git push *)" "Bash(*gate.sh*)" "Bash(*pulls/*/merge*)" "Bash(*/statuses/*)" \
                         "Bash(*mergePullRequest*)" "Bash(*PullRequestAutoMerge*)" "Bash(*git/refs*)" "Bash(git * push*)" \
       -- "/pr-review $url $dir" </dev/null >"$dir/claude.log" 2>&1) &
-session=$! rc=0
+session=$! rc=0 next=0
+while kill -0 "$session" 2>/dev/null; do
+  sleep 1
+  (( SECONDS >= next )) || continue
+  next=$((SECONDS + ${PR_REVIEW_HEAD_POLL:-30}))
+  live=$(gh pr view "$url" --json headRefOid -q .headRefOid 2>/dev/null) || continue
+  [[ -n $live && $live != "$head" ]] || continue
+  log "head moved to ${live:0:12}; starting over"
+  kill "$session" 2>/dev/null || true
+  wait "$session" 2>/dev/null || true
+  echo superseded > "$dir/state"
+  scrub
+  rm -f "$dir/pid"
+  exec "$here/run.sh" "$url"
+done
 wait "$session" || rc=$?
 session=""
 

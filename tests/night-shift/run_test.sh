@@ -7,7 +7,7 @@ set -uo pipefail
 RUN=$(cd "$(dirname "$0")/../../skills/engineering/pr-review/scripts" && pwd)/run.sh
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/bin"
-export T PATH=$T/bin:$PATH PR_REVIEW_HOME=$T/reviews PR_REVIEW_GATE=$T/bin/gate
+export T PATH=$T/bin:$PATH PR_REVIEW_HEAD_POLL=1 PR_REVIEW_HOME=$T/reviews PR_REVIEW_GATE=$T/bin/gate
 export CLAUDE_CONFIG_DIR=$T/claude   # the stub session's subagent records, never yours
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 
@@ -20,7 +20,8 @@ export B H
 cat > "$T/bin/gh" <<'EOF'
 #!/usr/bin/env bash
 case "$1 $2" in
-  "pr view") echo "https://github.com/o/r/pull/7 7 main $H $B" ;;
+  "pr view") h=$(cat "$T/head" 2>/dev/null || echo "$H")
+    if [[ $* == *baseRefOid* ]]; then echo "https://github.com/o/r/pull/7 7 main $h $B"; else echo "$h"; fi ;;
   "pr checks") touch "$T/queried"; exit 1 ;;
   "repo clone") git clone -q --no-checkout "$T/origin" "$4" ;;
   api*) [[ $* == *issues/7/comments* && -f $T/unlisted ]] && exit 1
@@ -158,5 +159,19 @@ for old in $$ 99999999 ''; do
   expect "pid '$old' is no run.sh: reviewed" [ "$rc $(cat "$dir/state")" = "0 done" ]
 done
 expect "no pid file is left" [ ! -e "$dir/pid" ]
+
+echo "== a push during the review starts over on the new head"
+touch "$T/waits"; rm -f "$T/sessions" "$T/receipt"
+git -C "$T/origin" checkout -q --detach "$H"; git -C "$T/origin" commit -q --allow-empty -m fix; H2=$(git -C "$T/origin" rev-parse HEAD)
+run --force & pid=$!
+until_true sessions 1; first=$(cat "$T/sessions")
+git -C "$T/origin" update-ref refs/pull/7/head "$H2"; echo "$H2" > "$T/head"
+expect "a second session starts" until_true sessions 2
+expect "the first one is gone" stopped "$first"
+rm "$T/waits"; wait "$pid"; rc=$?
+dir2=$PR_REVIEW_HOME/github.com_o_r_7_${H2:0:12}
+expect "exit 0" [ "$rc" = 0 ]
+expect "the old head is superseded, without scratch or pid" eval '[ "$(cat "$dir/state") $(dirs)" = "superseded 0" ] && [ ! -e "$dir/pid" ]'
+expect "the new head is done" [ "$(cat "$dir2/state")" = "done" ]
 
 (( fails == 0 )) && echo "all passed" || { echo "$fails failed"; exit 1; }

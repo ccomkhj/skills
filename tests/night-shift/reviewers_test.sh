@@ -125,6 +125,11 @@ fresh; record "reviewer: operator" true; mkdir -p "$T/home"; mv "$CLAUDE_CONFIG_
 env -u CLAUDE_CONFIG_DIR HOME="$T/home" "$REVIEWERS" "$dir" > "$T/out" 2> "$T/err"
 expect "operator finished" [ "$(line operator)" = "$FINISHED" ]
 
+echo "== every checklist an expert names exists"
+refs=$(dirname "$REVIEWERS")/../references
+missing=$(jq -r '.experts[].checklist // empty' "$refs/experts.json" | while read -r f; do [ -f "$refs/$f" ] || echo "$f"; done)
+expect "none is missing" [ -z "$missing" ]
+
 echo "== a broken call says why on stderr and prints no list"
 refused() { [ "$rc" != 0 ] && [ ! -s "$T/out" ] && [ -s "$T/err" ]; }
 run;                                             expect "no argument" refused
