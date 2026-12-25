@@ -6,16 +6,8 @@
   },
   "plugins": [
     {
-      "source": "./skills/engineering/long-haul",
-      "name": "long-haul"
-    },
-    {
-      "source": "./skills/product-design/product-bridge",
-      "name": "product-bridge"
-    },
-    {
-      "source": "./skills/engineering/night-shift",
-      "name": "night-shift"
+      "name": "hj-skills",
+      "source": "."
     }
   ]
 }
