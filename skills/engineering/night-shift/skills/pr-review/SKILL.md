@@ -1,7 +1,7 @@
 ---
 name: pr-review
 version: 2.4.0
-description: Unattended reviewer for a PR you just opened. A hook starts a fresh headless session that builds the PR's ledger on its exact head commit, reproducing the author's evidence and adding the risks it missed, with a standards/spec code review and the expert reviewers the diff calls for, and raises only issues proven with evidence. Posts one PR comment and the issues inline; then pr-classify's gate decides auto-merge or review required and merges only when the repo's policy allows. The session itself never merges.
+description: Unattended reviewer for a PR you just opened. Posts one PR comment and the issues inline; then pr-classify's gate decides auto-merge or review required.
 argument-hint: "<PR URL> <run dir>"
 disable-model-invocation: true
 ---
