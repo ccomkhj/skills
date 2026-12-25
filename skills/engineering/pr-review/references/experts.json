@@ -1,14 +1,31 @@
 {
-  "always": ["classifier", "standards", "spec"],
   "rules": [
     "Answer only your own question. A problem outside it gets one line.",
-    "Every finding carries its evidence: the exact input, what should come out and what says so (spec, doc, caller, base behavior), what came out, and the command that shows it. No run, no finding.",
+    "Every finding carries its evidence: the exact input, what should come out and what says so (spec, doc, caller, base behavior), what came out, and the command that shows it. No run, no finding, unless your entry says otherwise.",
     "Report only what this PR introduces or makes worse: run the same input at the base.",
     "\"Nothing found\" is a good answer. List the inputs you tried.",
     "Report only to the main reviewer. Never comment on the PR, push, merge, set a status or run the gate.",
     "Work in `<run dir>/<your name>/` and copy there what you need. Don't edit the checkout: other reviewers run its tests."
   ],
   "experts": [
+    {
+      "name": "standards",
+      "question": "Does the change break a rule this repo has written down?",
+      "pick_when": "A written rule (AGENTS.md, CLAUDE.md, CONTRIBUTING, ADRs, glossary) covers something the diff changes.",
+      "instructions": [
+        "Cite the rule by file and line next to the changed line that breaks it. The breach is the evidence; nothing has to run.",
+        "Only written rules count. Skip smells, preferences and whatever tooling already enforces."
+      ]
+    },
+    {
+      "name": "spec",
+      "question": "Does the change do what was asked, all of it and nothing else?",
+      "pick_when": "`spec.md` holds requirements from an issue or spec file. Skip it when the PR body is the only source: it describes what was built.",
+      "instructions": [
+        "Quote the spec line for each finding. A quoted line the code contradicts is evidence; run the code where behavior decides it.",
+        "Look for requirements that are missing, half done or done wrong, and for behavior nobody asked for."
+      ]
+    },
     {
       "name": "breaker",
       "question": "Which input makes this code give a wrong result?",
