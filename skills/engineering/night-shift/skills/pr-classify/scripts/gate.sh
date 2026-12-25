@@ -9,7 +9,9 @@
 # write there. Everything else is asked of GitHub at the moment of deciding: the PR's base branch, head, state, draft and
 # mergeable flags, size, changed files, the checks on the head (and on the base for any that fail), the checks the base
 # branch requires, and the repo policy .claude/auto-merge.json read from that live base, so a PR can't loosen its own gate.
-# From the run dir it reads only verdict.json, pr-review's ledger, and checks every field it relies on.
+# From the run dir it reads verdict.json, pr-review's ledger, and reviewers.json, the list of who reviewed that pr-review's
+# run.sh takes from disk once the session has ended. It checks every field it relies on. Which reviewers must have
+# finished comes from pr-review's experts.json beside this skill, so a reviewer that died can't pass as "found nothing".
 #
 # Writes {head, class, mode, merged, reasons: [{by: author|owner, kind, text}], notes: [...]}.
 #   by=author: the PR's author can clear it with a commit (a fix, a test, evidence). by=owner: it needs a person.
@@ -32,6 +34,7 @@ DEFAULT_PROTECTED=('.github/*' '.claude/*' '*/.claude/*' 'CLAUDE.md' '*/CLAUDE.m
   'AGENTS.md' '*/AGENTS.md' 'REVIEW.md' '*/REVIEW.md' 'CODEOWNERS' '*/CODEOWNERS' '.mcp.json' '*/.mcp.json' '.gitmodules'
   '*migrations/*' '*migration/*' '.env*' '*/.env*' '*.pem' '*.key')
 DEFAULT_MAX_LINES=1000
+EXPERTS=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../../pr-review/references/experts.json   # the sibling skill
 
 reasons='[]' notes='[]'
 add() { reasons=$(jq -c --arg by "$1" --arg kind "$2" --arg text "$3" '. + [{by: $by, kind: $kind, text: $text}]' <<<"$reasons"); }
@@ -137,6 +140,33 @@ if [[ $phase != --pre ]]; then
   fi
 fi
 
+## Every reviewer that should have finished and didn't, one line each. Fails when that can't be worked out.
+ROWS='def rows: type == "array" and all(type == "object" and (.name | type == "string")
+  and (.status | IN("finished", "failed", "skipped", "unknown")));'
+unreviewed() {
+  if [[ ! -e $dir/reviewers.json ]]; then
+    # Not a run.sh run dir: /pr-classify's by-hand fallback, where one classifier reviews and a person is present.
+    jq -r '.reviewers | (if any(.name == "classifier") then empty else "no classifier reviewed it" end),
+      (.[] | select(.status != "finished") | "reviewer \(.name) did not finish (\(.status))")' "$dir/verdict.json"
+    return
+  fi
+  # Disk says who ran. Only the session can say why it left an expert out, so both lists count and must agree.
+  jq -nr --slurpfile experts "$EXPERTS" --slurpfile disk "$dir/reviewers.json" --slurpfile v "$dir/verdict.json" "$ROWS"'
+    def row($name): map(select(.name == $name))
+      | if length == 1 then .[0] else {status: (if length == 0 then "missing" else "listed twice" end)} end;
+    if ($experts | length) == 1 and ($disk | length) == 1 and ($disk[0] | rows)
+      and ($experts[0] | (.always | type == "array" and length > 0 and all(type == "string"))
+        and (.experts | type == "array" and all(type == "object" and (.name | type == "string")))) then $experts[0]
+    else error("malformed") end
+    | (.always[] | {name: ., expert: false}), (.experts[] | {name, expert: true})
+    | .name as $name | ($disk[0] | row($name)) as $ran | ($v[0].reviewers | row($name)) as $said
+    | if $ran.status != $said.status then "reviewer \($name) is \($said.status) in the verdict and \($ran.status) on disk"
+      elif $ran.status == "finished" then empty
+      elif .expert and $ran.status == "skipped" then
+        if $said.why | type == "string" and test("\\S") then empty else "reviewer \($name) was skipped without a reason" end
+      else "reviewer \($name) did not finish (\($ran.status))" end'
+}
+
 ## The reviewer's ledger. Its class is the ceiling; its rows must support it, and every field the gate relies on is checked.
 if [[ $phase != --pre ]]; then
   v=$dir/verdict.json
@@ -144,7 +174,7 @@ if [[ $phase != --pre ]]; then
     add owner verdict "no readable pr-review verdict for ${head:0:7}"
   elif ! jq -e --arg h "$head" '.head == $h and .stale == false' "$v" >/dev/null 2>&1; then
     add owner verdict "the pr-review verdict is for another head or stale"
-  elif ! shape=$(jq -r '
+  elif ! shape=$(jq -r "$ROWS"'
       def level: type == "string" and test("^E[1-4]$");
       [ (if (.reasons // []) | type == "array" and all(type == "object" and (.text | type == "string")) then empty else "reasons" end),
         (if (.issues // []) | type == "array" and all(type == "object") then empty else "issues" end),
@@ -154,7 +184,8 @@ if [[ $phase != --pre ]]; then
           (if .ledger | type == "array" and length > 0 and all(type == "object"
               and (.kind | IN("spec", "rule", "risk", "check")) and (.claim | type == "string")
               and (.required | level) and ((.proof | level) or .proof == "unproven")
-              and (.result | IN("proven", "author", "decision", "gap", "disproven"))) then empty else "ledger" end)
+              and (.result | IN("proven", "author", "decision", "gap", "disproven"))) then empty else "ledger" end),
+          (if .reviewers | rows then empty else "reviewers" end)
         end) ] | join(", ")' "$v" 2>/dev/null); then
     add owner verdict "the pr-review verdict could not be read as a ledger"
   elif [[ -n $shape ]]; then
@@ -171,6 +202,7 @@ if [[ $phase != --pre ]]; then
         (.ledger[] | select(.result != "proven") | "\"\(.claim)\" is \(.result)"),
         (.ledger[] | select(.result == "proven" and ((.proof | rank) < (.required | rank))) | "\"\(.claim)\" needs \(.required) and has \(.proof)"),
         (if ((.issues // []) | length) > 0 then "it raises \(.issues | length) issue(s)" else empty end)' "$v" 2>/dev/null); then
+      contra+=$'\n'$(unreviewed 2>/dev/null) || contra+=$'\n'"who reviewed can't be read from reviewers.json and experts.json"
       while IFS= read -r c; do [[ -n $c ]] && add owner verdict "the review says auto-merge, but $c"; done <<<"$contra"
     else
       add owner verdict "the pr-review ledger could not be checked"

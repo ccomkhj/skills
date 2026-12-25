@@ -12,7 +12,7 @@ Three skills share one set of verdict rules ([verdict.md](./skills/pr-classify/r
 | [pr-review](./skills/pr-review) | Unattended | A fresh headless session builds the PR's ledger on its exact head: reproduces the author's evidence, adds the risks it missed, verifies every finding. Then the gate decides. Started by the job driver, or by a hook on any `gh pr create` |
 | [pr-classify](./skills/pr-classify) | With you | Reuses pr-review's ledger for the head, runs the gate, and asks you for what only you can clear |
 
-Two classes: **auto-merge** (every spec line, written rule and risk proven by the reviewer at the required level, no issue of any risk, checks green, policy allows) or **review required** (each reason says whether a commit or a person clears it).
+Two classes: **auto-merge** (every spec line, written rule and risk proven by the reviewer at the required level, every reviewer finished, no issue of any risk, checks green, policy allows) or **review required** (each reason says whether a commit or a person clears it).
 
 ## How a job runs
 
@@ -121,8 +121,8 @@ Measured so far:
 
 - Headless poteto-mode built a real change end to end on a rehearsal remote: 4 commits, check green on a fresh clone, 21 minutes, including one kill and resume.
 - The driver's rules pass 79 stub tests, the fix loop, the merged (never rebuilt) and review end states, pending reasons judged again and a review that cannot run among them: `bash tests/job_test.sh </dev/null` (on Linux, shim `caffeinate` and `uuidgen`).
-- The gate passes 69 stub tests: every ledger shortfall, malformed ledgers, a tampered run dir, protected paths, size, policy from the live base branch, required checks that never reported, checks excused only when red at base and not required, a refused merge: `bash tests/gate_test.sh`.
-- The list of who reviewed passes 43 fixture tests, a reviewer that was never started, one that never finished and unreadable records among them: `bash tests/reviewers_test.sh`.
+- The gate passes 129 stub tests: every ledger shortfall, malformed ledgers, reviewers that failed, are missing or were skipped without a reason, a tampered run dir, protected paths, size, policy from the live base branch, required checks that never reported, checks excused only when red at base and not required, a refused merge: `bash tests/gate_test.sh`.
+- The list of who reviewed passes 67 fixture tests, a reviewer that was never started, one that never finished, one that died on an API error and unreadable records among them: `bash tests/reviewers_test.sh`.
 - The gate ran read-only against 8 real reviewed PRs: none would have auto-merged, against 5 old Merge verdicts ([retro](./docs/auto-merge-gate.md#retro-your-last-8-reviewed-prs-under-the-new-gate)).
 - One real feature job (two recipe keys, +802 lines, 7 files) ran in 47 minutes and ended `review`: build 21 min in two attempts, check green on a fresh clone, review 17 min. The build session was killed mid-work and resumed by the driver; the driver was killed mid-review and `job.sh resume` waited for the orphaned review instead of starting a second one. One comment on the spec issue.
 - One real job ran end to end on battery: build 7 min, check green on a fresh clone of the PR head, real pr-review verdict Merge read from `verdict.json`, end state `ready`, 15 minutes in all, one build attempt, one review.

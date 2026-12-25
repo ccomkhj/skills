@@ -1,7 +1,7 @@
 {
   "name": "night-shift",
   "description": "Overnight coding jobs: agree a fixed spec and an executable check in the evening, and by morning an unattended headless poteto-mode build has opened one PR, proven it against the check, and collected an independent pr-review verdict. A two-class gate (auto-merge or review required) merges only what every reproduced claim supports, and only in a repo that opts in.",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "author": {
     "name": "Huijo Kim",
     "email": "huijo.kim@voids.ai"

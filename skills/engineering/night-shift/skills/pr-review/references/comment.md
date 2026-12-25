@@ -12,7 +12,7 @@ The comment is posted from a person's account, so its first visible line names t
 ### <🚀 Auto-merge | 👀 Review required> · `<sha7>`
 <1 sentence: auto-merge → what was proven; review required → what stops it>
 
-**Reviewers:** classifier <finished | failed (<why>) | skipped (<why>) | unknown (<why>)> · standards <same> · spec <same>
+**Reviewers:** classifier <finished | failed (<why>) | skipped (<why>) | unknown (<why>)> · standards <same> · spec <same> · <each expert> <same; skipped (<the reason in this diff>)>
 
 <review required only>
 **To auto-merge**
@@ -30,7 +30,7 @@ The comment is posted from a person's account, so its first visible line names t
 | | Must hold | Proof | Result |
 |---|---|---|---|
 | 1 | <spec, rule or risk, as an outcome for users or data, ≤ 12 words> | <read source | traced | ran code | ran app | unproven> | <✅ | ☑️ | 🙋 | ⚠️ | ❌> <≤ 10 words> |
-| ✓ | Checks | <CI | local run | none> | <✅ | ⚠️ | ❌> <≤ 10 words> |
+| ✓ | Checks | <local run | none> | <✅ | ⚠️ | ❌> <≤ 10 words> |
 
 | | Risk | Where | Issue | Found by |
 |---|---|---|---|---|

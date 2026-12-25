@@ -1,0 +1,26 @@
+{
+  "always": ["classifier", "standards", "spec"],
+  "rules": [
+    "Answer only your own question. A problem outside it gets one line.",
+    "Every finding carries its evidence: the exact input, what should come out and what says so (spec, doc, caller, base behavior), what came out, and the command that shows it. No run, no finding.",
+    "Report only what this PR introduces or makes worse: run the same input at the base.",
+    "\"Nothing found\" is a good answer. List the inputs you tried.",
+    "Report only to the main reviewer. Never comment on the PR, push, merge, set a status or run the gate.",
+    "Work in `<run dir>/<your name>/` and copy there what you need. Don't edit the checkout: other reviewers run its tests."
+  ],
+  "experts": [
+    {
+      "name": "breaker",
+      "question": "Which input makes this code give a wrong result?",
+      "pick_when": "The diff changes code that computes, parses, transforms, selects or decides something from its input. Scripts, queries and config a program reads count. Skip it when no changed line runs: docs, comments, moves without edits, version bumps.",
+      "instructions": [
+        "List what each changed function, script or query promises its callers. A wrong result is a broken promise: wrong output, a wrong decision, silently lost data, a crash on input it should accept.",
+        "Begin with the promise whose failure would hurt most. Stop once each promise has met its likeliest breaking inputs.",
+        "Try inputs the author likely didn't: empty, one, many, duplicates, out of order, boundaries, spaces and unicode, missing or extra fields, the wrong type, data the old code wrote, two options together.",
+        "Show that the input can reach the code: name the caller or user action that sends it. An input nobody can produce is not a finding.",
+        "Run the real code, not a copy of its logic.",
+        "Not your question: a called service that fails, hangs or runs twice, and access control."
+      ]
+    }
+  ]
+}
