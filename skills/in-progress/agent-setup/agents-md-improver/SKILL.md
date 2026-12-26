@@ -36,18 +36,7 @@ find . -name "AGENTS.md" -o -name "CLAUDE.md" -o -name ".claude.md" -o -name ".c
 
 ### Phase 2: Quality Assessment
 
-For each CLAUDE.md file, evaluate against quality criteria. See [references/quality-criteria.md](references/quality-criteria.md) for detailed rubrics.
-
-**Quick Assessment Checklist:**
-
-| Criterion | Weight | Check |
-|-----------|--------|-------|
-| Commands/workflows documented | High | Are build/test/deploy commands present? |
-| Architecture clarity | High | Can Claude understand the codebase structure? |
-| Non-obvious patterns | Medium | Are gotchas and quirks documented? |
-| Conciseness | Medium | No verbose explanations or obvious info? |
-| Currency | High | Does it reflect current codebase state? |
-| Actionability | High | Are instructions executable, not vague? |
+Read [references/quality-criteria.md](references/quality-criteria.md) before scoring, then evaluate each CLAUDE.md file against its rubric and red flags. Also flag setup the file never mentions: required tools, env vars or config.
 
 **Quality Scores:**
 - **A (90-100)**: Comprehensive, current, actionable
@@ -98,60 +87,13 @@ Format:
 
 After outputting the quality report, ask user for confirmation before updating.
 
-**Update Guidelines (Critical):**
+Read [references/update-guidelines.md](references/update-guidelines.md) before proposing: it owns what to add, what to leave out, and the diff format. When adding a section or creating a file, read [references/templates.md](references/templates.md) first for recommended sections (use only what's relevant) and templates by project type. Propose targeted additions only, and show each as file, diff (or quoted block), and why it helps future sessions.
 
-1. **Propose targeted additions only** - Focus on genuinely useful info:
-   - Commands or workflows discovered during analysis
-   - Gotchas or non-obvious patterns found in code
-   - Package relationships that weren't clear
-   - Testing approaches that work
-   - Configuration quirks
-   - Findings handed in from a handoff file (`<file> F2`, e.g. from scan-sessions-and-learn) — verify each against the code and the current file first; a rule that already exists and keeps being broken needs sharper wording or a hook, not a duplicate line
-
-2. **Keep it minimal** - Avoid:
-   - Restating what's obvious from the code
-   - Generic best practices already covered
-   - One-off fixes unlikely to recur
-   - Verbose explanations when a one-liner suffices
-
-3. **Show diffs** - For each change, show:
-   - Which CLAUDE.md file to update
-   - The specific addition (as a diff or quoted block)
-   - Brief explanation of why this helps future sessions
-
-**Diff Format:**
-
-```markdown
-### Update: ./CLAUDE.md
-
-**Why:** Build command was missing, causing confusion about how to run the project.
-
-```diff
-+ ## Quick Start
-+
-+ ```bash
-+ npm install
-+ npm run dev  # Start development server on port 3000
-+ ```
-```
-```
+Findings handed in from a handoff file (`<file> F2`, e.g. from scan-sessions-and-learn) — verify each against the code and the current file first; a rule that already exists and keeps being broken needs sharper wording or a hook, not a duplicate line.
 
 ### Phase 5: Apply Updates
 
 After user approval, apply changes using the Edit tool. Preserve existing content structure.
-
-## Templates
-
-See [references/templates.md](references/templates.md) for CLAUDE.md templates by project type.
-
-## Common Issues to Flag
-
-1. **Stale commands**: Build commands that no longer work
-2. **Missing dependencies**: Required tools not mentioned
-3. **Outdated architecture**: File structure that's changed
-4. **Missing environment setup**: Required env vars or config
-5. **Broken test commands**: Test scripts that have changed
-6. **Undocumented gotchas**: Non-obvious patterns not captured
 
 ## User Tips to Share
 
@@ -162,21 +104,3 @@ When presenting recommendations, remind users:
 - **Actionable commands**: All documented commands should be copy-paste ready
 - **Use `.claude.local.md`**: For personal preferences not shared with team (add to `.gitignore`)
 - **Global defaults**: Put user-wide preferences in `~/.claude/CLAUDE.md`
-
-## What Makes a Great CLAUDE.md
-
-**Key principles:**
-- Concise and human-readable
-- Actionable commands that can be copy-pasted
-- Project-specific patterns, not generic advice
-- Non-obvious gotchas and warnings
-
-**Recommended sections** (use only what's relevant):
-- Commands (build, test, dev, lint)
-- Architecture (directory structure)
-- Key Files (entry points, config)
-- Code Style (project conventions)
-- Environment (required vars, setup)
-- Testing (commands, patterns)
-- Gotchas (quirks, common mistakes)
-- Workflow (when to do what)
