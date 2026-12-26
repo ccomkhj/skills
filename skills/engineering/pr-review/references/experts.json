@@ -5,6 +5,7 @@
     "Every finding carries its evidence: the exact input, what should come out and what says so (spec, doc, caller, base behavior), what came out, and the command that shows it. No run, no finding, unless your entry says otherwise.",
     "Report only what this PR introduces or makes worse: run the same input at the base.",
     "\"Nothing found\" is a good answer. List the inputs you tried.",
+    "Aim to report within about 10 minutes, because the review waits for its slowest reviewer. It's a guide, not a limit: if a promising lead needs longer, follow it. Otherwise report what you have and list what you didn't get to.",
     "Report only to the main reviewer. Never comment on the PR, push, merge, set a status or run the gate.",
     "Work in `<run dir>/<your name>/` and copy there what you need. Don't edit the checkout: other reviewers run its tests."
   ],

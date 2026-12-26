@@ -12,12 +12,22 @@ The comment is posted from a person's account, so its first visible line names t
 ### <🚀 Auto-merge | 👀 Review required> · `<sha7>`
 <1 sentence: auto-merge → what was proven; review required → what stops it>
 
-**Reviewers:** <each expert> <finished | failed (<why>) | skipped (<the reason in this diff>) | unknown (<why>)> · …
+**<🔴 | 🟠 | 🟡 | 🟢> Risk** <high | medium | low | none found> · **📈 Gain** <high | medium | low>: <what gets better, ≤ 8 words> · **🧪 Proven** <N> of <M> claims · **🔧 Left** <N fixes, N decisions | nothing> · **↩️ Undo** <easy | hard | impossible>: <why, ≤ 8 words>
+
+**Reviewers**
+- ✅ **Finished:** <expert>, <expert>
+- ❌ **<expert>:** failed, <why>
+- ❔ **<expert>:** unknown, <why>
+- ⏭️ **<expert>:** <why this diff leaves it nothing to do>
 
 <review required only>
 **To auto-merge**
-- [ ] **author** · <what a commit must add or fix: a test, a reproduction, a fix>
-- [ ] **owner** · <the decision or exception only a person can give>
+
+🔧 **Author, riskiest first**
+- [ ] <🔴 | 🟠 | 🟡 | ⚠️> **<what a commit must add or fix>.** <what goes wrong otherwise> (<issue N | claim N>)
+
+🙋 **Owner, <N> question<s>**
+- [ ] **<the decision, as a question>** <why it is open>. <what each answer leads to>
 
 <stale only>
 > [!WARNING]
@@ -64,8 +74,11 @@ The comment is posted from a person's account, so its first visible line names t
 - Rows are the ledger, in its order: spec, rule, risk, then checks. Proof is the evidence level in plain words (E1 read source, E2 traced, E3 ran code, E4 ran app): the author may not know the levels. Proof says only what the reviewer itself did.
 - Result marks map to ledger results: ✅ proven, ☑️ author (holds on the author's evidence, not reproduced: name whose), 🙋 decision (name it), ⚠️ gap (name what is missing), ❌ disproven. Only ✅ counts toward auto-merge, so any other mark has a line under **To auto-merge**.
 - The **To auto-merge** list is `reasons` from verdict.json, plus the `eligibility.json` reasons (policy, protected paths, size). It is the checklist that turns this PR into an auto-merge, so a builder can work through it. A merged PR gets the note, not a list item.
+  - Each line adds what the tables don't: the order to work in, what happens if it is left, and for an owner what each answer changes. Without that, nobody can tell a one-word fix from a real defect.
+  - Small wording fixes may share one line that names every issue it covers. ⚠️ marks a missing proof rather than an issue. Leave out a group that has no lines.
+- The grading line lets a reader decide in seconds whether to read on, so it counts instead of scoring: no overall score. Risk is the highest risk among the issues, Proven counts the ✅ rows among the numbered claims (Checks excluded), and Left counts what `reasons` and `eligibility.json` still ask for, before any lines are merged. Gain is the reviewer's judgment, so it always says what improves. Undo appears only when the diff changes stored data or a schema: any other merge can simply be reverted.
 - Rows say outcomes, not code: someone who hasn't read the diff must follow the table. Code names, counts and paths go in Evidence.
-- The **Reviewers** line is on every comment, stale and merged ones too: a verdict is worth less when a reviewer didn't run, and the reader can't see that otherwise. Copy each status and `why` from `reviewers` in verdict.json. `unknown` stays unknown, never finished.
+- The **Reviewers** list is on every comment, stale and merged ones too: a verdict is worth less when a reviewer didn't run, and the reader can't see that otherwise. Copy each status and `why` from `reviewers` in verdict.json. `unknown` stays unknown, never finished. Leave out a bullet nobody belongs to.
 - Found by is the issue's `found_by`, with the names and the credit rule in [verdict-json.md](verdict-json.md). It shows the author which kind of reading caught the problem. A reviewer that isn't finished never appears there.
 - Link `path:line` to the issue's inline comment when there is one (`html_url` from the posted review's comments).
 - Plain sentences, no internal shorthand. Dropped and unresolved candidates stay in `<run dir>/candidates.md`.

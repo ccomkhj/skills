@@ -1,6 +1,6 @@
 ---
 name: pr-review
-version: 2.5.0
+version: 2.6.0
 description: Unattended reviewer for a PR you just opened. Posts one PR comment and the issues inline; then pr-classify's gate decides auto-merge or review required.
 argument-hint: "<PR URL> <run dir>"
 disable-model-invocation: true
