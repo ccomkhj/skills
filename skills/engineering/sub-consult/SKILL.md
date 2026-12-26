@@ -15,7 +15,7 @@ This is the fast sibling of `pair-consult`; a panel round takes as long as its s
 
 The panel is defined in [`panel.toml`](panel.toml), the single source of truth for who reviews. Each `[reviewer.<name>]` table sets `engine` (`claude` | `codex`), `model`, `effort`, a critique-ID `prefix`, and a `persona`. The shared `[contract]` sets the read-only rules and output shape. **Every reviewer in the file runs every review round.** To change the panel, edit the TOML; nothing else needs to change.
 
-Run `review.py list` for the live roster. Don't restate it here; the default panel is `fable` (Pragmatist, `F…`), `opus` (Skeptic, `O…`), and `astra` (Codex Outsider, `A…`).
+Run `review.py list` for the live roster; don't restate it here. Examples below use the default panel's prefixes (`F…`, `O…`, `A…`).
 
 Personas split the review into lanes, so the panel gives you several different reviews instead of the same review several times.
 
@@ -130,19 +130,3 @@ There are no flags for choosing reviewers, models, or effort. `panel.toml` sets 
 
 - **Fresh:** `/sub-consult "<question>" [flags]`. You are A. Do R1, then spawn the panel for R2.
 - **From session:** `/sub-consult --from-session [flags]`. Use this when you've just proposed something in chat and want it grilled. Your most recent proposal becomes R1; spawn the panel straight into R2 with a self-contained brief. Reviewers do **not** see the chat history, so put everything in the prompt. Auto-detect this mode when invoked with no question and the recent turn holds a proposal you authored.
-
-## Common mistakes
-
-| Mistake | Fix |
-|---|---|
-| Launching reviewers one after another | Issue every `review.py start` in **one** message, each `run_in_background: true`, so they run concurrently. |
-| Running a reviewer in the foreground | An `xhigh` review can outlast the 10-minute foreground cap; always background it and wait for the notification. |
-| `start` again for R4 | `resume` with the R2 session id. The reviewer remembers its own critiques. |
-| Losing a session id | Note every `session:` line when a round returns; it is the only state. |
-| Sending every reviewer the whole R3 | Each reviewer gets only A's verdicts on its own critiques. |
-| Hard-coding a model or persona in the brief | `panel.toml` owns model, effort, and persona; the brief carries only the question and materials. |
-| Skipping a critique in R3 | Address every `F`/`O`/`A` critique — `object` is a valid answer; merged duplicates count as addressed. |
-| Treating panel consensus as proof | Two reviewers agreeing raises priority, not certainty — still verify against the files. |
-| Adding new critiques in a re-review | Re-reviews are `accept` / `double down` only. The sole exception is one `NEW (regression)` finding for a defect A's latest changes introduced. |
-| Ending the loop on the panel | The final round is always A's synthesis, where the user is asked. |
-| Synthesis hides unresolved tensions | State them plainly, including reviewer-vs-reviewer disagreements; let the user decide. |
