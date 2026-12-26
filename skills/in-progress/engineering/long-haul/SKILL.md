@@ -41,28 +41,6 @@ truth, so a turn that does zero or (accidentally) two doesn't desync the count.
 When the condition is met `haul-loop` records `STATUS: GOAL-MET` and the goal
 clears — then proceed to `haul-ship`.
 
-## Flow
-
-```dot
-digraph long_haul {
-  "Init .longhaul/, record PHASE" [shape=box];
-  "haul-spec -> SPEC.md" [shape=box];
-  "haul-goal -> GOAL.md" [shape=box];
-  "GATE: user approves + runs /goal" [shape=diamond];
-  "haul-loop: 1 round this turn (explore|exploit)" [shape=box];
-  "Goal met? (/goal cleared)" [shape=diamond];
-  "haul-ship -> SUMMARY.md + PR" [shape=doublecircle];
-
-  "Init .longhaul/, record PHASE" -> "haul-spec -> SPEC.md";
-  "haul-spec -> SPEC.md" -> "haul-goal -> GOAL.md";
-  "haul-goal -> GOAL.md" -> "GATE: user approves + runs /goal";
-  "GATE: user approves + runs /goal" -> "haul-loop: 1 round this turn (explore|exploit)" [label="approved"];
-  "haul-loop: 1 round this turn (explore|exploit)" -> "Goal met? (/goal cleared)";
-  "Goal met? (/goal cleared)" -> "haul-loop: 1 round this turn (explore|exploit)" [label="no (next /goal turn)"];
-  "Goal met? (/goal cleared)" -> "haul-ship -> SUMMARY.md + PR" [label="yes (or cap hit)"];
-}
-```
-
 ## On invocation
 
 1. **Preflight** (next section). Stop on a hard failure; flag a soft one with the phase it will **block at**.
