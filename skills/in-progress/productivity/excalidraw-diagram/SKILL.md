@@ -1,6 +1,6 @@
 ---
 name: excalidraw-diagram
-version: 1.0.1
+version: 1.1.0
 description: Create Excalidraw diagram JSON files that make visual arguments. Use when the user wants to visualize workflows, architectures, or concepts.
 ---
 
@@ -128,18 +128,7 @@ Evidence artifacts, code snippets, and concrete examples within each section. Th
 | Same container for everything | Distinct visual vocabulary per concept |
 | Everything in a box | Free-floating text with selective containers |
 
-### Simple vs Comprehensive (Know Which You Need)
-
-| Simple Diagram | Comprehensive Diagram |
-|----------------|----------------------|
-| Generic labels: "Input" → "Process" → "Output" | Specific: shows what the input/output actually looks like |
-| Named boxes: "API", "Database", "Client" | Named boxes + examples of actual requests/responses |
-| "Events" or "Messages" label | Timeline with real event/message names from the spec |
-| "UI" or "Dashboard" rectangle | Mockup showing actual UI elements and content |
-| ~30 seconds to explain | ~2-3 minutes of teaching content |
-| Viewer learns the structure | Viewer learns the structure AND the details |
-
-**Simple diagrams** are fine for abstract concepts, quick overviews, or when the audience already knows the details. **Comprehensive diagrams** are needed for technical architectures, tutorials, educational content, or when you want the diagram itself to teach.
+**Simple diagrams** (~30 seconds to explain) are fine for abstract concepts, quick overviews, or when the audience already knows the details. **Comprehensive diagrams** (~2-3 minutes of teaching content) are needed for technical architectures, tutorials, educational content, or when you want the diagram itself to teach.
 
 ---
 
@@ -164,11 +153,7 @@ Evidence artifacts, code snippets, and concrete examples within each section. Th
 ## Design Process (Do This BEFORE Generating JSON)
 
 ### Step 0: Assess Depth Required
-Before anything else, determine if this needs to be:
-- **Simple/Conceptual**: Abstract shapes, labels, relationships (mental models, philosophies)
-- **Comprehensive/Technical**: Concrete examples, code snippets, real data (systems, architectures, tutorials)
-
-**If comprehensive**: Do research first. Look up actual specs, formats, event names, APIs.
+Decide simple or comprehensive (see Depth Assessment). **If comprehensive**, do the research first.
 
 ### Step 1: Understand Deeply
 Read the content. For each concept, ask:
@@ -367,7 +352,7 @@ For clean, professional diagrams:
 
 ### Roughness
 - `roughness: 0` — Clean, crisp edges. Use for modern/technical diagrams.
-- `roughness: 1` — Hand-drawn, organic feel. Use for brainstorming/informal diagrams.
+- `roughness: 1` — Hand-drawn, organic feel. Use for brainstorming/informal diagrams, or when the user asks for a hand-drawn style.
 
 **Default to 0** for most professional use cases.
 
@@ -403,7 +388,7 @@ The most important element has the most empty space around it (200px+).
 Guide the eye: typically left→right or top→bottom for sequences, radial for hub-and-spoke.
 
 ### Connections Required
-Position alone doesn't show relationships. If A relates to B, there must be an arrow.
+Position alone doesn't show relationships. If A relates to B, there must be an arrow or line.
 
 ---
 
@@ -472,7 +457,7 @@ After generating the initial JSON, run this cycle:
 
 **3. Check for visual defects:**
 - Text clipped by or overflowing its container
-- Text or shapes overlapping other elements
+- Text or shapes overlapping other elements unintentionally
 - Arrows crossing through elements instead of routing around them
 - Arrows landing on the wrong element or pointing into empty space
 - Labels floating ambiguously (not clearly anchored to what they describe)
@@ -499,6 +484,7 @@ The loop is done when:
 - No text is clipped, overlapping, or unreadable
 - Arrows route cleanly and connect to the right elements
 - Spacing is consistent and the composition is balanced
+- The JSON still follows the rules above: varied patterns, <30% of text in containers, clean `text`, `fontFamily: 3`, `opacity: 100`, intended `roughness`
 - You'd be comfortable showing it to someone without caveats
 
 ### First-Time Setup
@@ -506,46 +492,3 @@ If the render script hasn't been set up yet:
 ```bash
 uv run --project "<skill-dir>/references" playwright install chromium
 ```
-
----
-
-## Quality Checklist
-
-### Depth & Evidence (Check First for Technical Diagrams)
-1. **Research done**: Did you look up actual specs, formats, event names?
-2. **Evidence artifacts**: Are there code snippets, JSON examples, or real data?
-3. **Multi-zoom**: Does it have summary flow + section boundaries + detail?
-4. **Concrete over abstract**: Real content shown, not just labeled boxes?
-5. **Educational value**: Could someone learn something concrete from this?
-
-### Conceptual
-6. **Isomorphism**: Does each visual structure mirror its concept's behavior?
-7. **Argument**: Does the diagram SHOW something text alone couldn't?
-8. **Variety**: Does each major concept use a different visual pattern?
-9. **No uniform containers**: Avoided card grids and equal boxes?
-
-### Container Discipline
-10. **Minimal containers**: Could any boxed element work as free-floating text instead?
-11. **Lines as structure**: Are tree/timeline patterns using lines + text rather than boxes?
-12. **Typography hierarchy**: Are font size and color creating visual hierarchy (reducing need for boxes)?
-
-### Structural
-13. **Connections**: Every relationship has an arrow or line
-14. **Flow**: Clear visual path for the eye to follow
-15. **Hierarchy**: Important elements are larger/more isolated
-
-### Technical
-16. **Text clean**: `text` contains only readable words
-17. **Font**: `fontFamily: 3`
-18. **Roughness**: `roughness: 0` for clean/modern (unless hand-drawn style requested)
-19. **Opacity**: `opacity: 100` for all elements (no transparency)
-20. **Container ratio**: <30% of text elements should be inside containers
-
-### Visual Validation (Render Required)
-21. **Rendered to PNG**: Diagram has been rendered and visually inspected
-22. **No text overflow**: All text fits within its container
-23. **No overlapping elements**: Shapes and text don't overlap unintentionally
-24. **Even spacing**: Similar elements have consistent spacing
-25. **Arrows land correctly**: Arrows connect to intended elements without crossing others
-26. **Readable at export size**: Text is legible in the rendered PNG
-27. **Balanced composition**: No large empty voids or overcrowded regions
