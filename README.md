@@ -28,7 +28,7 @@ Someone else checks the agent's work: before you build, on the pull request, and
 | Skill | Version | Description |
 |-------|---------|-------------|
 | [slack-comm](./skills/productivity/slack-comm) | 5.0.0 | Turn the session's work into a Slack draft; picks the format itself: reply, request, status, PR post, or incident report. `/hj-skills:slack-comm` |
-| [local-artifact](./skills/productivity/local-artifact) | 1.0.0 | Build HTML pages into a local gallery instead of using the built-in `Artifact` tool. `/hj-skills:local-artifact` |
+| [local-artifact](./skills/productivity/local-artifact) | 1.0.1 | Build HTML pages into a local gallery instead of using the built-in `Artifact` tool. `/hj-skills:local-artifact` |
 
 ## Agent setup
 
