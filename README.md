@@ -2,13 +2,13 @@
 
 My personal [Agent Skills](https://docs.claude.com/en/docs/claude-code/skills) for Claude Code (most also work in Codex, Gemini CLI, …).
 
-Nine stable skills, shipped as one Claude Code plugin, **`hj-skills`**: review a PR, get a second opinion, share the result, and keep your skills and context in shape.
+Nine stable skills, shipped as one Claude Code plugin, **`hj-skills`**: review a PR, get a second opinion, share the result, and keep your skills and context in shape. Click the GIF to watch how they fit together: 100 seconds, with sound.
+
+<a href="https://github.com/user-attachments/assets/58de4ea3-d623-48f9-879d-61c5cd395015"><img src="./docs/demos/how-it-works.gif" alt="pr-review: 947 tests passed, and a fresh session still found 4 of 12 requirements not met, among them a Chrome still running 15 minutes after its check failed" width="640"></a>
 
 ## Engineering
 
-Someone else checks the agent's work: before you build, on the pull request, and after the review. Click the GIF to watch its 80-second video, with sound.
-
-<a href="https://github.com/user-attachments/assets/f6554bf3-d1d3-4908-8f92-afb137ea2041"><img src="./docs/demos/engineering.gif" alt="pr-review: 933 tests passed, and a fresh session still found a secret that should be blurred, visible in 120 of 300 video frames" width="640"></a>
+Someone else checks the agent's work: before you build, on the pull request, and after the review.
 
 | Skill | Version | Description |
 |-------|---------|-------------|
@@ -32,9 +32,7 @@ Someone else checks the agent's work: before you build, on the pull request, and
 
 ## Agent setup
 
-Keep your skills and context in shape. Click the GIF to watch its one-minute video, with sound.
-
-<a href="https://github.com/user-attachments/assets/99170dc1-c5d3-4e49-88ac-052c0eef2ad4"><img src="./docs/demos/hygiene.gif" alt="manage-context: 37,273 tokens before you type, split by category, and the 68% you can change" width="640"></a>
+Keep your skills and context in shape.
 
 | Skill | Version | Description |
 |-------|---------|-------------|
