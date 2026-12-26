@@ -59,8 +59,8 @@ Five stages for a PM working on an existing Next.js/React app. Each runs alone; 
 
 | Skill | Version | Description |
 |-------|---------|-------------|
-| [humanizer](./productivity/humanizer) | 2.8.1 | Remove signs of AI-generated writing. Based on [blader/humanizer](https://github.com/blader/humanizer) |
-| [excalidraw-diagram](./productivity/excalidraw-diagram) | 1.0.0 | Create Excalidraw diagrams. Based on [coleam00/excalidraw-diagram-skill](https://github.com/coleam00/excalidraw-diagram-skill) |
+| [humanizer](./productivity/humanizer) | 2.9.0 | Remove signs of AI-generated writing. Based on [blader/humanizer](https://github.com/blader/humanizer) |
+| [excalidraw-diagram](./productivity/excalidraw-diagram) | 1.1.0 | Create Excalidraw diagrams. Based on [coleam00/excalidraw-diagram-skill](https://github.com/coleam00/excalidraw-diagram-skill) |
 | [loom-transcript](./productivity/loom-transcript) | 1.0.0 | Fetch and summarize a public Loom video's transcript. `/loom-transcript <url>` |
 
 ## Learning & thinking

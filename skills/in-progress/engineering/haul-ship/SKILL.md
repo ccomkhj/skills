@@ -40,20 +40,10 @@ remote, not cwd's.
 
 ## PR body shape
 
-Pull straight from `SUMMARY.md`. End the body with:
-
-```
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
-```
-
-Commits you author here end with:
-
-```
-Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>
-```
+Pull straight from `SUMMARY.md`. Commits and the PR body follow `REPO`'s own conventions, attribution lines included.
 
 ## Don't
 
-- Don't push or open a PR before the user confirms — it's outward-facing and hard to reverse.
+- Don't push or open a PR before the user confirms, unless `GATES` sets `confirm_pr=auto` — it's outward-facing and hard to reverse.
 - Don't include `.longhaul/` or `longhaul/*` scratch branches in the PR. They're transient.
 - Don't overstate a partial result. If the cap tripped short of the goal, say so with the final numbers.
