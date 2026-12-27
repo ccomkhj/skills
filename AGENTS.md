@@ -6,10 +6,8 @@
   to commit messages or PR bodies in this repo. Commits are authored by the repo
   owner only.
 
+## Writing skills
 
-## Tips
-
-- **Agent is smart* each skill doesn't need to elaborate WHAT to do but you focus on WHY it is needed.
-If you want to provide reference or template, use `/references` or `/scripts`, do not write lenghty content inside SKILL.md
-
-- Write a compact skill, do not elaborate details but focus on WHY and core concepts.
+Agents are smart: say WHY and the core idea, not every case. This covers `references/` too.
+Templates and lookup material go in `references/` or `scripts/`, not `SKILL.md`.
+When editing, change the existing sentence before adding one. If an agent would get it right without the line, cut it.
