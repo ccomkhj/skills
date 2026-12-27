@@ -6,7 +6,7 @@ For the agent or person who opens the PR. A PR merges unattended only when an in
 
 ## The PR body
 
-1. **Link the spec.** The issue or spec file that asked for this, by full URL, with its acceptance criteria written before the PR is opened. Without it nothing can be matched against intent, and the PR waits for a person.
+1. **Link the spec if there is one.** The issue or spec file that asked for this, by full URL, with its acceptance criteria written before the PR is opened. Without one, the reviewer can only check that the change does what the body says.
 2. **An `## Evidence` section**: one row per claim, in the ledger's kinds.
 
 ```markdown
@@ -16,7 +16,7 @@ Head: <sha7>. Every command runs from a fresh clone of this head.
 
 | Kind | Claim | Command | Result |
 |---|---|---|---|
-| spec | <acceptance criterion, quoted or named from the issue> | `<exact command>` | <what it printed: counts, exit code, the discriminating value> |
+| spec | <acceptance criterion, quoted or named from the issue; without one, what the change does> | `<exact command>` | <what it printed: counts, exit code, the discriminating value> |
 | risk | <what could break: existing data, callers, error path, boundary input, rollback> | `<command or test name>` | <result; for a test, that it fails at base> |
 | rule | <documented rule the diff touches> | <file:line that shows it> | <holds> |
 | check | Full suite and typecheck | `<command>` | <N passed, M skipped; at base: ...> |

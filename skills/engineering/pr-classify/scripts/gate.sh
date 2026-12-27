@@ -184,7 +184,7 @@ if [[ $phase != --pre ]]; then
         (if (.issues // []) | type == "array" and all(type == "object") then empty else "issues" end),
         (if .class | IN("auto-merge", "review-required") then empty else "class" end),
         (if .class != "auto-merge" then empty else
-          (if .spec | type == "object" then empty else "spec" end),
+          (if .spec | type == "object" and (.written_before_pr | type == "boolean") then empty else "spec" end),
           (if .ledger | type == "array" and length > 0 and all(type == "object"
               and (.kind | IN("spec", "rule", "risk", "check")) and (.claim | type == "string")
               and (.required | level) and ((.proof | level) or .proof == "unproven")
@@ -197,11 +197,11 @@ if [[ $phase != --pre ]]; then
   else
     reasons=$(jq -c --slurpfile v "$v" '. + [$v[0].reasons[]? | {by: (if .by == "author" then "author" else "owner" end), kind: (.kind // "review" | tostring), text}]' <<<"$reasons")
     vclass=$(jq -r .class "$v")
+    [[ $vclass == review-required ]] || jq -e .spec.written_before_pr "$v" >/dev/null || note "no spec from before the PR: matched against the PR body only"
     if [[ $vclass == review-required ]]; then
       jq -e '(.reasons // []) | length > 0' "$v" >/dev/null || add owner verdict "the reviewer said review required without naming why"
     elif contra=$(jq -r '
         def rank: {"E1": 1, "E2": 2, "E3": 3, "E4": 4}[.] // 0;
-        (if .spec.written_before_pr != true then "no spec was written before the PR" else empty end),
         (if ([.ledger[] | select(.kind == "spec")] | length) == 0 then "no spec requirement is in the ledger" else empty end),
         (.ledger[] | select(.result != "proven") | "\"\(.claim)\" is \(.result)"),
         (.ledger[] | select(.result == "proven" and ((.proof | rank) < (.required | rank))) | "\"\(.claim)\" needs \(.required) and has \(.proof)"),

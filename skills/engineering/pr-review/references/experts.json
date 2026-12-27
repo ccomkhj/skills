@@ -22,7 +22,7 @@
     {
       "name": "spec",
       "question": "Does the change do what was asked, all of it and nothing else?",
-      "pick_when": "`spec.md` holds requirements from an issue or spec file. Skip it when the PR body is the only source: it describes what was built.",
+      "pick_when": "`spec.md` holds requirements from an issue or spec file written before the PR. Skip it when none was provided: a PR body describes what was built.",
       "instructions": [
         "Quote the spec line for each finding. A quoted line the code contradicts is evidence; run the code where behavior decides it.",
         "Look for requirements that are missing, half done or done wrong, and for behavior nobody asked for."

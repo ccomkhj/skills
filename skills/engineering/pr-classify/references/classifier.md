@@ -7,7 +7,7 @@ Read [verdict.md](verdict.md) first. The PR's claims, its Evidence section inclu
 ## Process
 
 1. **Gather.**
-   - Read the full diff, the spec and the repo's written rules (AGENTS.md, CLAUDE.md, CONTRIBUTING, ADRs). The spec is the file the caller hands over, else the issues the PR links, with any comment that carries a requirement. A spec source you can't reach is a gap.
+   - Read the full diff, the spec and the repo's written rules (AGENTS.md, CLAUDE.md, CONTRIBUTING, ADRs). The spec is the file the caller hands over, else the issues the PR links, with any comment that carries a requirement. A spec source you can't reach is a gap; having none is not.
    - Read `eligibility.json` if the caller gives one: the policy, size and protected paths gate.sh already found. Don't re-derive them.
    - For unattended pr-review, run the suite and typecheck locally at the pinned head. Only the final gate evaluates GitHub checks.
    - For manual classification, report current CI results excluding `pr-classify`. If no test workflow covers this head, run the suite and typecheck locally.
@@ -20,7 +20,7 @@ Read [verdict.md](verdict.md) first. The PR's claims, its Evidence section inclu
 
 ```
 **<auto-merge | review required>** — <one sentence: why, and for review required the first reason>
-#N <title> · <sha7> · spec: <source, written before the PR yes/no>
+#N <title> · <sha7> · spec: <source, written before the PR yes/no | none>
 
 Ledger:
 - [spec|rule|risk|check] <claim> · required E<n> · proof E<n> | unproven · <proven|author|decision|gap|disproven> · <command and result, or what is missing>

@@ -101,9 +101,16 @@ expect "named in the reasons" has owner "is author"
 fixture; verdict '.ledger[1].proof = "E2"'; gate
 expect "proof below its required level → review required" has owner "needs E3 and has E2"
 fixture; verdict '.spec.written_before_pr = false'; gate
-expect "no spec from before the PR → review required" has owner "no spec was written before the PR"
+expect "no spec from before the PR doesn't stop a merge" [ "$(cls)" = auto-merge ]
+expect "but the gate notes it" jq -e '.notes[] | select(contains("no spec from before the PR"))' "$T/run/gate.json"
+fixture; verdict '.spec.written_before_pr = false | .ledger[0].result = "gap"'; gate
+expect "without a spec, an unproven claim still blocks" has owner "is gap"
+fixture; verdict '.spec.written_before_pr = false | .class = "review-required" | .reasons = [{by: "owner", kind: "decision", text: "deletes saved exports"}]'; gate
+expect "and so does a decision the reviewer names" has owner "deletes saved exports"
+fixture; gate
+expect "with a spec there is no such note" jq -e '.notes | any(contains("no spec")) | not' "$T/run/gate.json"
 fixture; verdict '.spec = {source: "issue #3", owner_authored: true}'; gate
-expect "a ledger in the 2.0 format doesn't vouch for its spec" has owner "no spec was written before the PR"
+expect "a ledger that doesn't say whether a spec came first is malformed" has owner "malformed: spec"
 fixture; verdict '.follow_ups = ["run the backfill after the deploy"]'; gate
 expect "a follow-up doesn't stop a merge" [ "$(cls)" = auto-merge ]
 fixture; verdict '.ledger = [.ledger[] | select(.kind != "spec")]'; gate

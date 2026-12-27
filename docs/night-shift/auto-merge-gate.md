@@ -4,7 +4,7 @@ This document records the design decision behind night-shift 0.5.0, pr-review 2.
 
 ## The decision in one paragraph
 
-A PR gets one of two classes. **auto-merge** means a script merges it unattended, so the bar is strict. The owner's spec is matched line by line. The repo's written rules hold. Every risk is proven by an independent reviewer that reproduced it itself, at the level the claim needs. There is no issue of any risk, checks are green, and the repo's policy allows it. **review required** is everything else, and each reason says whether a commit (the builder) or a person (you) can clear it. The reviewer (an LLM) builds the evidence ledger and proposes a class. A deterministic script, `gate.sh`, decides, and it is the only thing that merges. It can lower the reviewer's class but never raise it. The implementing agent's job is to make auto-merge reachable: its PR carries an Evidence section the reviewer can re-run.
+A PR gets one of two classes. **auto-merge** means a script merges it unattended, so the bar is strict. The spec, if there is one, is matched line by line. The repo's written rules hold. Every risk is proven by an independent reviewer that reproduced it itself, at the level the claim needs. There is no issue of any risk, checks are green, and the repo's policy allows it. **review required** is everything else, and each reason says whether a commit (the builder) or a person (you) can clear it. The reviewer (an LLM) builds the evidence ledger and proposes a class. A deterministic script, `gate.sh`, decides, and it is the only thing that merges. It can lower the reviewer's class but never raise it. The implementing agent's job is to make auto-merge reachable: its PR carries an Evidence section the reviewer can re-run.
 
 ## As is (before this PR)
 
@@ -59,7 +59,7 @@ The answer to "how do the two skills depend on each other" is a **shared artifac
 
 | Condition | Why |
 |---|---|
-| A spec the **owner** wrote (linked issue or spec file) | "Does it match the spec?" can't be answered against the author's own summary. A PR body is a claim of intent, not the intent |
+| If a spec predates the PR (linked issue or spec file), the change matches it. No spec doesn't block ([why](#changed-in-pr-classify-240-no-spec-no-longer-blocks)) | "Does it match the spec?" can't be answered against the author's own summary, so without a spec the question is skipped |
 | Every ledger row `proven` by the reviewer at its required level (E3 for behavior, E4 when a runtime integration decides it) | "Has it tested all principle and problematic cases" means each case was *re-run* by someone other than the author. ☑️ "author's evidence" no longer counts toward a merge |
 | At least one `spec` row | An empty ledger proves nothing |
 | No issue, of any risk | Low issues were the common case in the retro (17 of 20 issues). They are cheap for the builder to fix before merge and easy to forget after. The driver now sends them back automatically |
@@ -123,7 +123,7 @@ Residual risk, stated plainly. Deny rules are pattern matches, an accident guard
 
 ## Decisions for you
 
-1. **A PR body is never a spec.** PRs opened in chat without an issue (product-demo #58, #60, #61) can't auto-merge. The alternative is to accept a PR body you approved in-session, but the gate can't tell an approved body from any other. Recommendation: keep it, and have `/pr` link an issue when you want auto-merge.
+1. **A PR body is never a spec.** Decided: still true, but a missing spec no longer blocks ([2.4.0](#changed-in-pr-classify-240-no-spec-no-longer-blocks)).
 2. **Low issues block.** The alternative is to allow lows and list them as follow-ups. In the retro that would have let #58 and #59 through with doc drift and a broken command. Recommendation: keep it. The driver sends them back to the builder for free.
 3. **Size limit 1000 changed lines.** A default. product-demo feature PRs run 600–1100. Set `max_changed_lines` per repo, or 0 to disable.
 4. **Default protected paths** include `AGENTS.md`/`CLAUDE.md`. In this skills repo almost nothing is protected (skills are `SKILL.md`). If this repo opts in, consider adding `*/SKILL.md`, since skills are its "code".
@@ -171,6 +171,10 @@ Seventeen replays of 12 real PRs from a private repo, nothing posted: five on 0.
 | Intruder asked only about documented access boundaries | It also covers injection, secrets, server-side requests and the rest of a [security checklist](../../skills/engineering/pr-review/references/checklists/security.md) | No expert looked for them. The list is a copy, not a skill run from another repo, which would bring its own agents and output format and could change under us |
 
 The cost: an auto-merge can now rest on the session's reading alone, if it gives reasons for skipping everyone. Only intruder can't be skipped, when an auth path changed.
+
+## Changed in pr-classify 2.4.0: no spec no longer blocks
+
+A missing spec is treated like a diff with no security code: that reviewer is skipped, and nothing is blocked. Before, a PR asked for in chat waited for the owner to confirm their own request (app_frontend #2031). The cost: in a repo set to `merge`, a misread request can merge unseen.
 
 ## Not done yet
 
