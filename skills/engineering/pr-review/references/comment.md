@@ -50,7 +50,7 @@ The comment is posted from a person's account, so its first visible line names t
 
 <details><summary><b>Evidence</b></summary>
 
-**Spec**: <source; written before the PR, after it, or the PR body only>
+**Spec**: <source | none provided>
 
 **1. <claim>**: <what was run or read, expected and actual, counts and code names, and any gap. For a row from the author's Evidence section, whether it reproduced>
 
