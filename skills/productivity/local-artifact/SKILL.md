@@ -1,6 +1,6 @@
 ---
 name: local-artifact
-version: 1.0.0
+version: 1.0.1
 description: Build an HTML page (report, dashboard, explainer, small app) and keep it in a local gallery you can list, reopen, update and delete. Replacement for the built-in Artifact tool, with zero context cost until you type /local-artifact.
 argument-hint: "[what to build | list | open <slug> | delete <slug>]"
 disable-model-invocation: true
@@ -58,8 +58,8 @@ identity, ask-Claude. A `file://` page has none of these. What replaces each:
 
 ## Sharing
 
-The gallery is private to this machine. Sending a page anywhere else (a Superset page
-via `superset:page`, a gist, Slack) publishes it, so ask the user first and
+The gallery is private to this machine. Sending a page anywhere else (a Paradev page
+via `paradev:page`, a gist, Slack) publishes it, so ask the user first and
 read the whole file before it leaves the machine.
 
 ## Delete
