@@ -52,4 +52,24 @@ rm "$T/github"
 ok "gh pr create --fill" "$PR" | hook
 expect "when GitHub can't be asked, nothing starts and it says so" refused "could not ask GitHub"
 
+# --wait: the review's run dir is what run.sh leaves; the hook's exit code and stderr are what wakes the session.
+export PR_REVIEW_WAIT_POLL=0.2
+mkdir -p "$T/skills/pr-review/scripts" "$T/skills/triage-review"; touch "$T/skills/triage-review/SKILL.md"
+cp "$T/on-pr-created.sh" "$T/run.sh" "$T/skills/pr-review/scripts/"
+github true 5
+run_dir() { local d=$PR_REVIEW_HOME/github.com_o_r_7_$1; mkdir -p "$d"; jq -n --arg c "$3" '{class: $c}' > "$d/gate.json"; echo "$2" > "$d/state"; }
+wait_hook() { rm -f "$T/started"; ok "gh pr create --fill" "$PR" | "$T/skills/pr-review/scripts/on-pr-created.sh" --wait > "$T/out" 2>&1; code=$?; }
+woke() { (( code == 2 )) && grep -q "triage-review/SKILL.md and follow it with the argument $PR" "$T/out" && [[ ! -e $T/started ]]; }
+quiet() { (( code == 0 )) && [[ ! -s $T/out && ! -e $T/started ]]; }
+
+run_dir aaa superseded review-required; run_dir bbb running review-required
+(sleep 1; echo "done" > "$PR_REVIEW_HOME/github.com_o_r_7_bbb/state") & s=$SECONDS; wait_hook
+expect "the session is woken when the review is done, not before, and not by a superseded one" eval 'woke && (( SECONDS > s ))'
+wait_hook; expect "a second waiter on the same review stays silent" quiet
+rm -rf "$PR_REVIEW_HOME"/github.com_*; run_dir ccc "done" auto-merge; wait_hook
+expect "a review that left nothing to settle wakes nobody" quiet
+rm -rf "$PR_REVIEW_HOME"/github.com_*; run_dir ddd "done" review-required; github false 5; wait_hook
+expect "nor does a PR the user did not just open" quiet
+github true 5; PR_REVIEW_HOOK_OFF=1 wait_hook; expect "nor does a night-shift build" quiet
+
 (( fails == 0 )) && echo "all passed" || { echo "$fails failed"; exit 1; }

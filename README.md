@@ -14,8 +14,8 @@ Someone else checks the agent's work: before you build, on the pull request, and
 |-------|---------|-------------|
 | [pair-consult](./skills/engineering/pair-consult) | 2.0.0 | Second opinion from the other CLI: you propose, a headless Codex/Claude reviewer critiques it cold (review → respond → re-review), then you decide |
 | [sub-consult](./skills/engineering/sub-consult) | 2.0.0 | Faster pair-consult: a panel of reviewers (defined in `panel.toml`) runs in parallel |
-| [triage-review](./skills/engineering/triage-review) | 1.0.0 | Sort review feedback (PR threads, a pasted review, your own fix list) into Fix / Skip / Decide, each with evidence; on "go", fix, push and reply on each thread. `/hj-skills:triage-review [PR]` |
-| [pr-review](./skills/engineering/pr-review) | 2.7.1 | A fresh headless session builds a PR's ledger on its exact head: reproduces the author's evidence, adds the risks it missed, checks spec and written rules, adds the expert reviewers the diff calls for, raises only verified issues. One PR comment, inline findings, and a `verdict.json`; then the pr-classify gate decides. Started by the job driver, by `/hj-skills:pr-review <PR URL>`, or by a [hook on `gh pr create`](#automatic-pr-review). The session never merges |
+| [triage-review](./skills/engineering/triage-review) | 1.1.0 | Sort review feedback (PR threads, a pasted review, your own fix list) into Fix / Skip / Decide, each with evidence; on "go", fix, push and reply on each thread. `/hj-skills:triage-review [PR]` |
+| [pr-review](./skills/engineering/pr-review) | 2.8.0 | A fresh headless session builds a PR's ledger on its exact head: reproduces the author's evidence, adds the risks it missed, checks spec and written rules, adds the expert reviewers the diff calls for, raises only verified issues. One PR comment, inline findings, and a `verdict.json`; then the pr-classify gate decides. Started by the job driver, by `/hj-skills:pr-review <PR URL>`, or by a [hook on `gh pr create`](#automatic-pr-review). The session never merges |
 | [pr-classify](./skills/engineering/pr-classify) | 2.5.0 | Two classes: auto-merge or review required. A deterministic gate checks the reviewer's ledger, repo policy (read from the base branch), protected paths, size and checks; merges pinned to the head only where the repo opts in. Reuses pr-review's ledger. `/hj-skills:pr-classify [PR]` |
 
 ```
@@ -85,7 +85,9 @@ Off by default, because each review runs a full session on your account and comm
 { "env": { "PR_REVIEW_ON_CREATE": "1" } }
 ```
 
-Installed with `sync.sh` instead? [Add the hook yourself](./docs/night-shift/README.md#install).
+When a review is done and left something to settle, the session that opened the PR wakes up, runs `triage-review` on it and waits for your "go". If you closed that session, run `/hj-skills:triage-review <PR>` yourself.
+
+Installed with `sync.sh` instead? [Add the hooks yourself](./docs/night-shift/README.md#install).
 
 ## More
 

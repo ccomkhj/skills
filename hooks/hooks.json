@@ -1,5 +1,5 @@
 {
-  "description": "Starts pr-review after `gh pr create`. Off unless PR_REVIEW_ON_CREATE is set.",
+  "description": "Starts pr-review after `gh pr create` and triage-review when it is done. Off unless PR_REVIEW_ON_CREATE is set.",
   "hooks": {
     "PostToolUse": [
       {
@@ -9,6 +9,12 @@
             "type": "command",
             "timeout": 10,
             "command": "[ -z \"$PR_REVIEW_ON_CREATE\" ] || \"${CLAUDE_PLUGIN_ROOT}/skills/engineering/pr-review/scripts/on-pr-created.sh\""
+          },
+          {
+            "type": "command",
+            "asyncRewake": true,
+            "timeout": 3600,
+            "command": "[ -z \"$PR_REVIEW_ON_CREATE\" ] || \"${CLAUDE_PLUGIN_ROOT}/skills/engineering/pr-review/scripts/on-pr-created.sh\" --wait"
           }
         ]
       }
@@ -21,6 +27,12 @@
             "type": "command",
             "timeout": 10,
             "command": "[ -z \"$PR_REVIEW_ON_CREATE\" ] || \"${CLAUDE_PLUGIN_ROOT}/skills/engineering/pr-review/scripts/on-pr-created.sh\""
+          },
+          {
+            "type": "command",
+            "asyncRewake": true,
+            "timeout": 3600,
+            "command": "[ -z \"$PR_REVIEW_ON_CREATE\" ] || \"${CLAUDE_PLUGIN_ROOT}/skills/engineering/pr-review/scripts/on-pr-created.sh\" --wait"
           }
         ]
       }

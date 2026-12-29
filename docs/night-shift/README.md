@@ -90,8 +90,12 @@ The `hj-skills` plugin has the review hook built in ([switch it on](../../README
 ```json
 { "matcher": "Bash",
   "hooks": [{ "type": "command", "timeout": 10,
-              "command": "$HOME/.claude/skills/pr-review/scripts/on-pr-created.sh" }] }
+              "command": "$HOME/.claude/skills/pr-review/scripts/on-pr-created.sh" },
+            { "type": "command", "timeout": 3600, "asyncRewake": true,
+              "command": "$HOME/.claude/skills/pr-review/scripts/on-pr-created.sh --wait" }] }
 ```
+
+The second one waits for the review and wakes the session that opened the PR to run `triage-review` on it. Leave it out to start triage yourself.
 
 The driver sets `PR_REVIEW_HOOK_OFF=1` for the build session and starts the review itself, after the check passes. Otherwise the hook would review a branch the builder is still pushing to.
 
