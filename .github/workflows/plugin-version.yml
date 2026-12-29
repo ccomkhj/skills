@@ -1,0 +1,23 @@
+name: plugin version
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+concurrency: plugin-version
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - run: scripts/bump-plugin-version.sh
+      # Authored as the last committer: this repo's commits belong to its owner. A push with this token starts no new run.
+      - run: |
+          git diff --quiet && exit 0
+          git config user.name "$(git log -1 --no-merges --format=%an)"
+          git config user.email "$(git log -1 --no-merges --format=%ae)"
+          git commit -am "Plugin $(jq -r .version .claude-plugin/plugin.json)"
+          git push
