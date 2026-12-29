@@ -22,32 +22,34 @@ class Trim(unittest.TestCase):
         return subprocess.run([sys.executable, str(SCRIPT), str(self.dir / "in.jsonl"),
                                str(self.dir / "out.jsonl"), *args], capture_output=True, text=True)
 
+    def list_names(self, *names):
+        (self.dir / ".inspect").mkdir()
+        (self.dir / ".inspect" / "redact.txt").write_text("\n".join(names))
+
     def test_names_emails_and_tokens_are_gone_everywhere(self):
+        self.list_names("someone else")
         self.assertEqual(self.run_script("--redact", "acme").returncode, 0)
         out = (self.dir / "out.jsonl").read_text().lower()
         for private in ("acme", "ann@", "ghp_"):
             self.assertNotIn(private, out)
 
     def test_the_slice_leaves_out_what_came_later(self):
-        self.run_script("--to", "2026-01-01T10:30", "--redact", "acme")
+        self.list_names("acme")
+        self.run_script("--to", "2026-01-01T10:30")
         self.assertNotIn("the answer", (self.dir / "out.jsonl").read_text())
 
-    def test_without_names_it_writes_nothing(self):
-        self.assertNotEqual(self.run_script().returncode, 0)
-        self.assertFalse((self.dir / "out.jsonl").exists())
+    def test_without_a_list_it_writes_nothing(self):
+        for args in ([], ["--redact", "acme"]):  # --redact alone would leave the listed names readable
+            self.assertNotEqual(self.run_script(*args).returncode, 0)
+            self.assertFalse((self.dir / "out.jsonl").exists())
 
-    def test_the_name_list_is_found_above_the_case(self):
-        (self.dir / ".inspect").mkdir()
-        (self.dir / ".inspect" / "redact.txt").write_text("acme\n")
+    def test_the_list_is_found_above_the_case(self):
+        self.list_names("acme")
         case = self.dir / ".inspect" / "evals" / "s" / "case" / "files"
         case.mkdir(parents=True)
-        done = subprocess.run([sys.executable, str(SCRIPT), str(self.dir / "in.jsonl"), str(case / "out.jsonl")],
-                              capture_output=True, text=True)
-        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        subprocess.run([sys.executable, str(SCRIPT), str(self.dir / "in.jsonl"), str(case / "out.jsonl")],
+                       capture_output=True, check=True)
         self.assertNotIn("acme", (case / "out.jsonl").read_text().lower())
-
-    def test_redact_without_a_list_says_so(self):
-        self.assertIn("only the --redact names", self.run_script("--redact", "acme").stderr)
 
 
 if __name__ == "__main__":
