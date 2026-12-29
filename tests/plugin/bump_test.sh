@@ -35,6 +35,15 @@ fresh; git switch -qc pr; echo two > skills/a/SKILL.md; save pr; git switch -q m
 echo two > skills/draft/SKILL.md; jq '.version = "1.2.0"' .claude-plugin/plugin.json > new && mv new .claude-plugin/plugin.json; save minor
 git -c commit.gpgsign=false merge -q --no-edit pr; expect "a PR started before the last bump and merged after it" 1.2.1
 
+fresh; git switch -qc pr; jq '.version = "1.2.0"' .claude-plugin/plugin.json > new && mv new .claude-plugin/plugin.json; save minor
+echo two > skills/a/SKILL.md; save a; git switch -q main; git -c commit.gpgsign=false merge -q --no-ff --no-edit pr
+expect "a bump made by hand inside a PR, before its last skill commit" 1.2.0
+
+fresh; echo '{"owner": {"name": "Owner", "email": "owner@localhost"}}' > .claude-plugin/marketplace.json
+echo two > skills/a/SKILL.md; git add -A; git -c commit.gpgsign=false commit -qm a --author "Claude <c@localhost>"; "$script" --commit >/dev/null
+got=$(git log -1 --format='%an %ae %cn %s'); want="Owner owner@localhost Owner Plugin 1.1.1"
+if [[ $got == "$want" && -z $(git status --porcelain) ]]; then echo "PASS  the bump is committed as the owner"; else echo "FAIL  the bump is committed as the owner: $got"; fails=$((fails + 1)); fi
+
 fresh; echo two > skills/a/SKILL.md; save a; git clone -q --depth 1 "file://$T/repo" "$T/shallow"; cd "$T/shallow"
 if "$script" >/dev/null 2>&1; then echo "FAIL  a shallow clone is refused"; fails=$((fails + 1)); else echo "PASS  a shallow clone is refused"; fi
 
