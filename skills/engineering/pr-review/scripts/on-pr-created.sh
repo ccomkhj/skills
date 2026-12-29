@@ -3,7 +3,8 @@
 # Both events, because the PR can exist although the command failed: `gh pr create …; gh pr checks` exits 8 while CI is pending.
 # Never blocks or fails the author's session: every path exits 0; anything worth knowing goes to systemMessage.
 #
-# Install (~/.claude/settings.json → the same entry in hooks.PostToolUse and hooks.PostToolUseFailure):
+# The hj-skills plugin brings this hook, off until PR_REVIEW_ON_CREATE is set (hooks/hooks.json).
+# Install without the plugin (~/.claude/settings.json → the same entry in hooks.PostToolUse and hooks.PostToolUseFailure):
 #   { "matcher": "Bash",
 #     "hooks": [{ "type": "command", "timeout": 10,
 #                 "command": "$HOME/.claude/skills/pr-review/scripts/on-pr-created.sh" }] }

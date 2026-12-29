@@ -1,0 +1,29 @@
+{
+  "description": "Starts pr-review after `gh pr create`. Off unless PR_REVIEW_ON_CREATE is set.",
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 10,
+            "command": "[ -z \"$PR_REVIEW_ON_CREATE\" ] || \"${CLAUDE_PLUGIN_ROOT}/skills/engineering/pr-review/scripts/on-pr-created.sh\""
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 10,
+            "command": "[ -z \"$PR_REVIEW_ON_CREATE\" ] || \"${CLAUDE_PLUGIN_ROOT}/skills/engineering/pr-review/scripts/on-pr-created.sh\""
+          }
+        ]
+      }
+    ]
+  }
+}
