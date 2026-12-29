@@ -4,15 +4,16 @@
   trim_session.py <session.jsonl> <out.jsonl> [--from 2026-12-24T18:25] [--to ...] [--redact WORD ...]
 
 Emails and tokens are always removed. Names can't be recognized, so they come from a private list, one per
-line: every client, company and person that must not reach the judge's vendor. Without a list it stops.
+line: every client, company and person that must not reach the judge's vendor. The list is .inspect/redact.txt
+in the folder of <out.jsonl> or the nearest one above it. Without a list or --redact it stops.
 End the slice (--to, UTC) before the session starts to discuss the lesson, or the case gives its answer away.
 """
-import argparse, json, re
+import argparse, json, re, sys
 from pathlib import Path
 
 TEXT, CALL, RESULT = 8000, 9000, 5000
 SECRET = re.compile(r"(gh[pousr]_|github_pat_|sk-|xox[a-z]-|AKIA|eyJ)[\w.-]{8,}")
-NAMES = Path("~/personal/skills/.inspect/redact.txt").expanduser()
+NAMES = Path(".inspect/redact.txt")
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
 
 
@@ -22,12 +23,15 @@ def main():
     ap.add_argument("out")
     ap.add_argument("--from", dest="start", default="")
     ap.add_argument("--to", dest="end", default="9999")
-    ap.add_argument("--redact", nargs="*", default=[], help=f"names on top of {NAMES}")
+    ap.add_argument("--redact", nargs="*", default=[], help="names on top of the list")
     opts = ap.parse_args()
-    names = opts.redact + (NAMES.read_text().split("\n") if NAMES.exists() else [])
+    lists = [d / NAMES for d in Path(opts.out).resolve().parents if (d / NAMES).is_file()]
+    names = opts.redact + (lists[0].read_text().split("\n") if lists else [])
     names = sorted({n.strip() for n in names if n.strip()}, key=len, reverse=True)
     if not names:
-        ap.error(f"no names to redact: write them to {NAMES}, one per line")
+        ap.error(f"no names to redact: write them to {NAMES} in the skills repo, one per line, and save the case below that repo")
+    if not lists:
+        print(f"warning: no {NAMES} above {opts.out}, so only the --redact names are removed", file=sys.stderr)
     words = re.compile("|".join(map(re.escape, names)), re.I)
 
     def clean(text, limit):

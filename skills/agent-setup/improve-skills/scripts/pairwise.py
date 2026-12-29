@@ -71,6 +71,12 @@ def snapshot(skill, base, dest):
     return old, new, root
 
 
+def main_checkout(root):
+    """Differs from root in a linked worktree. The gitignored cases, expect.md among them, are there."""
+    first = sh(["git", "worktree", "list", "--porcelain"], cwd=root).stdout.split("\n")[0]
+    return Path(first.removeprefix("worktree "))
+
+
 def run_skill(version, name, case, work, opts):
     """One headless run. Returns its final message plus the file changes it made."""
     work.mkdir(parents=True)
@@ -81,7 +87,7 @@ def run_skill(version, name, case, work, opts):
     sh(git + ["init", "-q"], cwd=work)
     sh(git + ["add", "-A"], cwd=work)
     sh(git + ["commit", "-qm", "start"], cwd=work)
-    private = ["~/.claude", str(opts.root), "~/personal/skills", str(opts.out)]
+    private = ["~/.claude", str(opts.root), str(opts.main), str(opts.out)]
     settings = {
         "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": True, "allowUnsandboxedCommands": False,
                     "filesystem": {"denyRead": private, "allowRead": [str(work)]}},
@@ -203,6 +209,7 @@ def main():
         ap.error("need a skill folder with SKILL.md and at least one <cases>/<name>/prompt.md")
     opts.out = Path(tempfile.mkdtemp(prefix="work-")).resolve()
     old, new, opts.root = snapshot(skill, opts.base, opts.out / "versions")
+    opts.main = main_checkout(opts.root)
     same = tree_hash(old) == tree_hash(new)
     print(f"{len(cases)} cases x {opts.trials} trials, {'A/A check' if same else 'old vs new'}: {opts.out}",
           flush=True)

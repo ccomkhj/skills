@@ -1,5 +1,5 @@
 """Run: python3 -m unittest discover skills/agent-setup/improve-skills/tests"""
-import sys, tempfile, unittest
+import subprocess, sys, tempfile, unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -55,6 +55,19 @@ class Compare(unittest.TestCase):
 
     def test_a_judge_error_is_a_failure_not_a_tie(self):
         self.assertEqual(self.outcome(lambda a, b: {"error": "x"}), "failed")
+
+
+class MainCheckout(unittest.TestCase):
+    def test_a_linked_worktree_points_back_to_the_checkout_that_holds_the_cases(self):
+        top = Path(tempfile.mkdtemp()).resolve()
+        git = lambda *args: subprocess.run(["git", "-C", str(top / "repo"), "-c", "user.name=x", "-c", "user.email=x@localhost",
+                                            "-c", "commit.gpgsign=false", *args], check=True, capture_output=True)
+        (top / "repo").mkdir()
+        git("init", "-q")
+        git("commit", "-qm", "start", "--allow-empty")
+        git("worktree", "add", "-q", str(top / "linked"))
+        for checkout in ("repo", "linked"):
+            self.assertEqual(pairwise.main_checkout(top / checkout), top / "repo")
 
 
 if __name__ == "__main__":

@@ -37,7 +37,7 @@ Keep your skills and context in shape.
 | Skill | Version | Description |
 |-------|---------|-------------|
 | [manage-context](./skills/agent-setup/manage-context) | 1.4.0 | See what fills your context window, switch each skill, plugin, MCP server or tool on or off, and remove redundant skill installs. `/hj-skills:manage-context` |
-| [improve-skills](./skills/agent-setup/improve-skills) | 1.3.0 | Apply one lesson to one skill, after checking that the skill really gets it wrong and after your confirmation; then old and new redo the same tasks and a blind judge says whether the edit helped. `/hj-skills:improve-skills` |
+| [improve-skills](./skills/agent-setup/improve-skills) | 1.2.1 | Apply one lesson to one skill, after your confirmation; then old and new redo the same tasks and a blind judge says whether the edit helped. `/hj-skills:improve-skills` |
 
 manage-context's report opens on **Where the baseline goes**: the tokens every session pays before you type anything.
 
