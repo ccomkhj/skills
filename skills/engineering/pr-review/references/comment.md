@@ -31,7 +31,7 @@ The comment is posted from a person's account, so its first visible line names t
 
 <stale only>
 > [!WARNING]
-> Stale: reviewed `<sha7>`, the PR head is now `<sha7>`. Review the new head: `~/.claude/skills/pr-review/scripts/run.sh <url>`
+> Stale: reviewed `<sha7>`, the PR head is now `<sha7>`. Review the new head: `/pr-review <url>`
 
 <merged only>
 > [!NOTE]

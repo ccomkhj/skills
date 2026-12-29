@@ -85,7 +85,7 @@ security add-generic-password -s night-shift -a <owner>/<repo> -w
 ./sync.sh    # links night-submit, pr-review and pr-classify into ~/.claude/skills
 ```
 
-The review hook goes in `~/.claude/settings.json` under both `hooks.PostToolUse` and `hooks.PostToolUseFailure`: a command that opens the PR and then fails on a later step still opened it. The path is the link, so it survives the skill moving inside this repo:
+The `hj-skills` plugin has the review hook built in ([switch it on](../../README.md#automatic-pr-review)). With `sync.sh` it goes in `~/.claude/settings.json` under both `hooks.PostToolUse` and `hooks.PostToolUseFailure`: a command that opens the PR and then fails on a later step still opened it. The path is the link, so it survives the skill moving inside this repo:
 
 ```json
 { "matcher": "Bash",

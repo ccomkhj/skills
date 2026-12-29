@@ -46,7 +46,8 @@ doesn't say yet. Without one, the session is all you have.
 - **Draft only.** Use `slack_send_message_draft`, never `slack_send_message`. That is
   what makes staging without approval safe. The user reviews and sends in Slack.
 - **Where:** the linked thread (`thread_ts`), else the channel or person the user
-  named, else #dev for a PR post, else a DM to Huijo.
+  named, else the one their instructions (`CLAUDE.md`) set for this format, else a
+  DM to the user themself.
 - The tool takes standard markdown: `**bold**`, not Slack's `*bold*`.
 - `attached_draft_exists`: ask the user to send or delete that draft first.
 - Then show the staged text with its `channel_link`, name the format you picked and

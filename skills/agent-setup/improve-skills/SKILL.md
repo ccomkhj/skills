@@ -1,6 +1,6 @@
 ---
 name: improve-skills
-version: 1.2.0
+version: 1.2.1
 description: Fold one lesson into one existing skill, behind a confirmation gate, then rerun old and new on the same tasks and let a blind judge say whether the edit helped.
 argument-hint: "[skill | lesson | handoff-file F<n>]"
 disable-model-invocation: true
@@ -10,7 +10,7 @@ disable-model-invocation: true
 
 A skill should absorb what you learn while using it. Mid-session you hit friction, get corrected, or find a better way — each is a **lesson** the skill should have known and didn't. This turns one lesson into one skill edit, behind a **gate**: nothing is written until you approve the proposal.
 
-One skill per run. The single highest-value change, made well and confirmed, beats a batch of half-considered edits — and it keeps the confirmation honest. Targets are the skills under `~/personal/skills/skills/<category>/`; this skill *edits* existing skills, it does not create new ones.
+One skill per run. The single highest-value change, made well and confirmed, beats a batch of half-considered edits — and it keeps the confirmation honest. Targets are skills whose source you keep in git, called `<repo>` below: resolve links, and never edit a plugin's cached copy, because the next update overwrites it. This skill *edits* existing skills, it does not create new ones.
 
 ## Step 1 — Collect lessons
 
@@ -31,8 +31,9 @@ If the lessons cluster on a single skill, that is the target. If they span sever
 
 ## Step 3 — Draft the proposal
 
-Load the `writing-for-agents` skill (mattpocock-skills), then design the concrete edit. In particular:
+Load the `writing-for-agents` skill (from mattpocock-skills) if it is installed, then design the concrete edit. In particular:
 
+- **A check before prose** — if a script or a test can catch the mistake, propose that; an agent can skip a sentence.
 - **Place it right on the information hierarchy** — inline step/reference vs. a disclosed file — so the top doesn't bloat.
 - **Single source of truth** — change the meaning in one place; if it shifts what the skill triggers on, update the description too.
 - **No duplication, no no-ops** — prefer strengthening or introducing a leading word over restating something the skill already says or the model already does.
@@ -56,7 +57,7 @@ Make exactly the approved edit — no scope creep to other files or to other imp
 
 An edit that reads well can still make the skill worse, and rereading it won't show that. Run [scripts/pairwise.py](scripts/pairwise.py) on the skill: both versions redo the same tasks and a blind judge picks the better result (`--help` has the case format, the limits and the verdict rule).
 
-Cases live in `~/personal/skills/.inspect/evals/<skill>/`, gitignored because transcripts are private. Reuse what is there. Cut new ones from real sessions with [scripts/trim_session.py](scripts/trim_session.py), which redacts what the judge's vendor must not see. Include a session the lesson didn't come from and one where the skill worked, because an edit can win at home and do harm elsewhere. Write each expected outcome before the first run, and never change a case to rescue a verdict.
+Cases live in `<repo>/.inspect/evals/<skill>/`; keep `.inspect/` gitignored, because transcripts are private. Reuse what is there. Cut new ones from real sessions with [scripts/trim_session.py](scripts/trim_session.py), which redacts what the judge's vendor must not see. Include a session the lesson didn't come from and one where the skill worked, because an edit can win at home and do harm elsewhere. Write each expected outcome before the first run, and never change a case to rescue a verdict.
 
 - **BETTER** — keep it.
 - **NOT PROVEN** — keep only what a command proves (a crash, a dead path), what shortens the skill, or what the user asked for knowing this. Revert the rest.
