@@ -237,7 +237,7 @@ if [[ $phase == --final ]]; then
     body="👀 **Review required** at \`${head:0:7}\`, though the review proposed auto-merge:"$'\n'"$(jq -r '.[] | "- **\(.by)** · \(.text)"' <<<"$reasons")"
   fi
   if [[ -n $body ]]; then
-    api "repos/$slug/issues/$number/comments" -f body="<!-- pr-gate:$head -->"$'\n'"$body"$'\n\n'"<sub>AI merge gate · deterministic checks on pr-review's ledger</sub>" >/dev/null 2>&1 \
+    api "repos/$slug/issues/$number/comments" -f body="<!-- pr-gate:$head -->"$'\n'"> 🐦 Written by **HJ-Bot (merge gate)**"$'\n\n'"$body"$'\n\n'"<sub>Deterministic checks on pr-review's ledger</sub>" >/dev/null 2>&1 \
       || note "could not comment on the PR"
   fi
 fi

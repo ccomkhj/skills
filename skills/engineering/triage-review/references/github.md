@@ -21,15 +21,21 @@ query($owner:String!,$repo:String!,$pr:Int!){repository(owner:$owner,name:$repo)
 
 ## Reply
 
+Replies go out under the user's name, so each one opens with the 🐦 line below: the reviewer must see that an agent answered.
+
 Thread (by its `id`, `PRRT_…`):
 
 ```bash
-gh api graphql -f id=PRRT_xxx -f body='Fixed in abc1234: …' -f query='
+gh api graphql -f id=PRRT_xxx -f body='> 🐦 Written by **HJ-Bot (AI author)**
+
+Fixed in abc1234: …' -f query='
 mutation($id:ID!,$body:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$id,body:$body}){comment{url}}}'
 ```
 
 A finding without a thread (review body or PR comment) gets one PR comment that covers all of them, linking each source `url`:
 
 ```bash
-gh pr comment NUMBER --body '…'
+gh pr comment NUMBER --body '> 🐦 Written by **HJ-Bot (AI author)**
+
+…'
 ```

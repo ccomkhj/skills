@@ -1,6 +1,6 @@
 ---
 name: triage-review
-version: 1.1.0
+version: 1.2.0
 description: Sort review feedback (PR threads, a pasted review, or this session's own fix list) into Fix / Skip / Decide with evidence; on "go", fix, push and reply on each thread.
 argument-hint: "[PR URL | PR number | pasted review | blank = this session's fix list]"
 disable-model-invocation: true
@@ -38,6 +38,6 @@ Then the Decide items with their options. If triage turned up a check worth more
 
 1. Apply the Fix items and any Decide items the user settled. Run the repo's checks.
 2. Commit and push to the PR branch. If the PR body has an `## Evidence` section, bring it up to the new head: rerun what the fixes touch and correct its SHA, counts and claims.
-3. PR input only: reply once on every triaged thread or review, `Fixed in <sha>: <what>` or `Skipped: <reason>`. Leave threads unresolved, because closing them is the reviewer's call.
+3. PR input only: reply once on every triaged thread or review, `Fixed in <sha>: <what>` or `Skipped: <reason>`, under the 🐦 line from [references/github.md](references/github.md). Leave threads unresolved, because closing them is the reviewer's call.
 
 Done when every item has a verdict, every Fix is pushed, and (for a PR) every item has its reply.

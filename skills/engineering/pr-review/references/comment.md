@@ -2,12 +2,14 @@
 
 Readers skim, so everything above the fold is a table: one row per ledger claim, with how it was proven and what came out. The reasons come first, because they are what someone acts on. Reasoning sits in collapsed sections. The receipt line is what `run.sh` looks for; without it the run counts as failed. Use the full 40-character head SHA.
 
-The comment is posted from a person's account, so its first visible line names the bot and says it is an AI agent: a reader must not mistake it for that person's own review.
+Everything here is posted from a person's account, under their name and photo. So every post, inline issues and replies included, opens with a line that says an AI agent wrote it: a reader, or a notification that shows only the first line, must not mistake it for that person's own words.
 
 ```markdown
 <!-- pr-review:<head SHA> -->
-## 🐦 HJ-Bot Review Report
-<sub>AI review agent · fresh context, only evidenced issues raised · <the gate decides and merges | observe mode: nothing merges unattended></sub>
+> 🐦 Written by **HJ-Bot (AI reviewer)**
+
+## Review Report
+<sub>Fresh context · only evidenced issues raised · <the gate decides and merges | observe mode: nothing merges unattended></sub>
 
 ### <🚀 Auto-merge | 👀 Review required> · `<sha7>`
 <1 sentence: auto-merge → what was proven; review required → what stops it>
