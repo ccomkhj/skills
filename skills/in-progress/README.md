@@ -13,6 +13,7 @@ Click a GIF to watch its one-minute video, with sound.
 | [simplify-python](./engineering/simplify-python) | 1.0.0 | Make recent Python cleaner without changing behavior |
 | [to-dbml](./engineering/to-dbml) | 1.0.0 | Turn ORM models, migrations, SQL or a live DB into a validated [DBML](https://dbml.dbdiagram.io/docs) snapshot, with version history and migration diffs. `/to-dbml` |
 | [pr-report](./engineering/pr-report) | 1.0.1 | PR health dashboard: who each open PR is waiting on, cycle and pickup time, review coverage, size and risk, and /pr + /pr-classify adoption. Markdown in chat, `--html` for a full page. `/pr-report [owner/repo]` |
+| [ticket-scout](./engineering/ticket-scout) | 0.1.0 | Before you grill a ticket: read the code behind your Linear Todo tickets and leave one comment on each with what exists today, 2-3 approaches with pros, cons and estimated hours, and the questions only you can answer. Runs unattended on a schedule. `/ticket-scout [ISSUE-ID]` |
 | [log-progress](./engineering/log-progress) | 1.0.0 | Keep a living log of what was established, tested and rejected (with reasons), as one Linear comment edited in place or a markdown file, so the next agent can start a different experiment without re-running dead ends. `/log-progress [ISSUE-ID|path.md]` |
 
 ### night-shift workflow — overnight job to reviewed PR
