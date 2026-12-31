@@ -6,8 +6,8 @@
 #
 # Pre:  gh is authenticated and can read the PR's repo.
 # Post: exit 0 = done, or skipped because this head is already running or done; exit 1 = failed, its checkout kept a week.
-#       The PR carries one reaction: eyes = running, or a person has to look; +1 = auto-merge in an observe-mode repo;
-#       rocket = merged by the gate; confused = failed.
+#       The PR carries one reaction: eyes = running; hooray = done, a person has to look (GitHub has no check mark);
+#       +1 = auto-merge in an observe-mode repo; rocket = merged by the gate; confused = failed.
 #       A push during the review stops it and starts over on the new head.
 # Run dir: $PR_REVIEW_HOME (default ~/.cache/pr-review)/<host>_<owner>_<repo>_<N>_<head12>/
 #          state, pid (while running), session, session_started (epoch), pin.json, eligibility.json (the gate before the review),
@@ -40,7 +40,7 @@ show() {
   me=$(api user -q .login 2>/dev/null) || return 0
   api "$reactions" --paginate 2>/dev/null \
     | jq -r --arg me "$me" --arg keep "$1" \
-        '.[] | select(.user.login == $me and .content != $keep and (.content | IN("eyes", "+1", "-1", "rocket", "confused"))) | .id' 2>/dev/null \
+        '.[] | select(.user.login == $me and .content != $keep and (.content | IN("eyes", "+1", "-1", "rocket", "hooray", "confused"))) | .id' 2>/dev/null \
     | while read -r id; do api -X DELETE "$reactions/$id" >/dev/null 2>&1 || true; done || true
 }
 
@@ -125,7 +125,7 @@ rm -f "$dir"/{reviewers,gate}.json   # the session could write the run dir: only
 "$here/reviewers.sh" "$dir" "$sid" > "$dir/reviewers.json" 2>>"$dir/gate.log" \
   || log "could not list who reviewed, so the gate will not merge (see $dir/gate.log)"
 "$gate" "$url" "$head" "$dir" --final >>"$dir/gate.log" 2>&1 || die "the gate could not decide (see $dir/gate.log)"
-mark=$(jq -er 'if .merged then "rocket" elif .class == "auto-merge" then "+1" elif .class == "review-required" then "eyes"
+mark=$(jq -er 'if .merged then "rocket" elif .class == "auto-merge" then "+1" elif .class == "review-required" then "hooray"
                else error("no class") end' "$dir/gate.json" 2>/dev/null) || die "the gate left no class in $dir/gate.json"
 show "$mark"
 echo "done" > "$dir/state"

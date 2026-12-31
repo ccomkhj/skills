@@ -80,8 +80,9 @@ expect "the checkout is still there" [ -d "$dir/src" ]
 echo "== a finished run keeps files and removes every directory, the reviewer's own copies included"
 old=$PR_REVIEW_HOME/github.com_o_r_1_aaaaaaaaaaaa new=$PR_REVIEW_HOME/github.com_o_r_2_bbbbbbbbbbbb
 mkdir -p "$old/src" "$new/src"; echo failed > "$old/state"; touch -t 202001010000 "$old/src"
-rm "$T/fail"; run; rc=$?
+rm "$T/fail" "$T/reactions"; run; rc=$?
 expect "exit 0" [ "$rc" = 0 ]
+expect "the PR shows it is done and waits for a person" [ "$(xargs < "$T/reactions")" = "eyes hooray" ]
 expect "state done" [ "$(cat "$dir/state")" = done ]
 expect "no directory left" [ "$(dirs)" = 0 ]
 expect "the notes and the gate's decision stay" [ -f "$dir/candidates.md" -a -f "$dir/gate.json" ]

@@ -11,7 +11,7 @@ Everything here is posted from a person's account, under their name and photo. S
 ## Review Report
 <sub>Fresh context · only evidenced issues raised · <the gate decides and merges | observe mode: nothing merges unattended></sub>
 
-### <🚀 Auto-merge | 👀 Review required> · `<sha7>`
+### <🚀 Auto-merge | 🎉 Review required> · `<sha7>`
 <1 sentence: auto-merge → what was proven; review required → what stops it>
 
 **<🔴 | 🟠 | 🟡 | 🟢> Risk** <high | medium | low | none found> · **📈 Gain** <high | medium | low>: <what gets better, ≤ 8 words> · **🧪 Proven** <N> of <M> claims · **🔧 Left** <N fixes, N decisions | nothing> · **↩️ Undo** <easy | hard | impossible>: <why, ≤ 8 words>

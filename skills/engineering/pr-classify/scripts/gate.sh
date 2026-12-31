@@ -234,7 +234,7 @@ if [[ $phase == --final ]]; then
   if [[ $merged == true ]]; then
     body="🚀 **Merged \`${head:0:7}\`** by the pr-classify gate: every ledger row proven, checks green, the repo's policy allows unattended merges."
   elif [[ ${vclass:-} == auto-merge ]]; then
-    body="👀 **Review required** at \`${head:0:7}\`, though the review proposed auto-merge:"$'\n'"$(jq -r '.[] | "- **\(.by)** · \(.text)"' <<<"$reasons")"
+    body="🎉 **Review required** at \`${head:0:7}\`, though the review proposed auto-merge:"$'\n'"$(jq -r '.[] | "- **\(.by)** · \(.text)"' <<<"$reasons")"
   fi
   if [[ -n $body ]]; then
     api "repos/$slug/issues/$number/comments" -f body="<!-- pr-gate:$head -->"$'\n'"> 🐦 Written by **HJ-Bot (merge gate)**"$'\n\n'"$body"$'\n\n'"<sub>Deterministic checks on pr-review's ledger</sub>" >/dev/null 2>&1 \
